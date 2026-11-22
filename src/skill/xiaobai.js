@@ -2151,6 +2151,47 @@ lib.dynamicTranslate.xiaobai_mozhuan = function (player) {
 	return base.replace(token, `<span class='bluetext'>${token}</span>`);
 };
 
+// 著威 mark 同步：目标(获得效果者) vs 著威拥有者 的手牌数比较 → 决定 mark 字颜色与 intro 文本。
+//   目标手牌 > 拥有者 → 红「威」：拥有者对其用牌无次数限制
+//   目标手牌 = 拥有者 → 蓝「威」：无效果
+//   目标手牌 < 拥有者 → 绿「威」：拥有者对其用牌无效
+// 用 mark.firstChild.innerHTML 动态换字（同 xiaobaiNichangSyncMark 范式）。
+function xiaobaiZhuweiSyncMark(target, owner) {
+	if (!target || !owner || !target.marks?.xiaobai_zhuwei_mark) return;
+	const mine = target.countCards("h");
+	const his = owner.countCards("h");
+	let text, color;
+	if (mine > his) {
+		text = '<span class="firetext">威</span>';
+		color = "firetext";
+	} else if (mine < his) {
+		text = '<span class="greentext">威</span>';
+		color = "greentext";
+	} else {
+		text = '<span class="bluetext">威</span>';
+		color = "bluetext";
+	}
+	game.broadcastAll(
+		(target2, text2, color2, ownerName) => {
+			const mark = target2.marks?.xiaobai_zhuwei_mark;
+			if (mark?.firstChild) mark.firstChild.innerHTML = text2;
+			// intro 文本（悬浮说明）随比较结果变化
+			if (mark?.info) {
+				let tip;
+				if (color2 == "firetext") tip = `${ownerName}对你使用牌无次数限制`;
+				else if (color2 == "greentext") tip = `${ownerName}对你使用牌无效`;
+				else tip = "无效果";
+				mark.info.content = tip;
+			}
+		},
+		target,
+		text,
+		color,
+		get.translation(owner)
+	);
+}
+lib.xiaobaiZhuweiSyncMark = xiaobaiZhuweiSyncMark;
+
 // 小白杯（xiaobai_ 前缀）技能
 export const skills = {
 // === 昂然 ===
@@ -19506,6 +19547,9 @@ xiaobai_zhuwei: {
 		}
 		player.storage.xiaobai_zhuwei_list ??= [];
 		if (!player.storage.xiaobai_zhuwei_list.includes(target)) player.storage.xiaobai_zhuwei_list.push(target);
+		// 给「获得著威效果的目标」挂一个呈现 mark（本回合有效），随双方手牌数变化实时变色/换文本
+		target.addTempSkill("xiaobai_zhuwei_mark", "phaseAfter");
+		lib.xiaobaiZhuweiSyncMark(target, player);
 		// 其手牌数小于你 → 此牌对其无效（“本回合内”规则同样覆盖本次使用）
 		if (target.countCards("h") < player.countCards("h")) {
 			const useEvent = trigger.getParent("useCard");
@@ -19552,6 +19596,30 @@ xiaobai_zhuwei: {
 			},
 			content(event, trigger, player) {
 				player.storage.xiaobai_zhuwei_list = [];
+			},
+		},
+		// 呈现 mark：挂在「被著威影响的目标」身上（著威 content 里 addTempSkill，本回合有效）。
+		// 字色/文本由 lib.xiaobaiZhuweiSyncMark 按双方手牌数比较动态刷新。
+		mark: {
+			charlotte: true,
+			sub: true,
+			mark: true,
+			marktext: '<span class="bluetext">威</span>',
+			intro: {
+				name: "著威",
+				content: "无效果",
+			},
+			// 双方手牌数变化时实时刷新（自己获得/失去牌；以及拥有者获得/失去牌）
+			trigger: { player: ["gainAfter", "loseAfter"], global: ["gainAfter", "loseAfter"] },
+			forced: true,
+			popup: false,
+			silent: true,
+			filter(event, player) {
+				return player.hasSkill("xiaobai_zhuwei_mark");
+			},
+			content(event, trigger, player) {
+				const owner = game.findPlayer((cur) => cur.isIn() && cur.hasSkill("xiaobai_zhuwei") && (cur.storage.xiaobai_zhuwei_list || []).includes(player));
+				if (owner) lib.xiaobaiZhuweiSyncMark(player, owner);
 			},
 		},
 	},

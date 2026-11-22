@@ -10348,6 +10348,385 @@ qunyou_shangbing: {
 			}
 		},
 	},
+	// === 祈征 ===
+	// 锁定技：手牌上限为7；手牌中的【桃】【酒】仅能当【增兵减灶】或【兵临城下】使用。
+	// 「只能当X使用」照原生界梁子 olliangzi（collab.js:3149）：
+	//   mod.cardEnabled 封锁使用窗 + mod.cardSavable 封锁濒死求桃窗（两条链独立，缺一不可）；
+	//   转化走 enable chooseToUse + chooseButton 二选名（olliangzi 同款形态）。
+	// 手牌上限为绝对值语义（mod.maxHandcard 非 undefined 直接替换，memory 61）。
+	qunyou_qizheng: {
+		audio: 2,
+		forced: true,
+		locked: true,
+		mod: {
+			maxHandcard(player, num) {
+				return 7;
+			},
+			// 手牌中的【桃】【酒】不能按原牌名使用（转化后的牌名已变，天然不受影响）
+			cardEnabled(card, player) {
+				if (get.position(card) != "h") return;
+				if (!["tao", "jiu"].includes(get.name(card))) return;
+				return false;
+			},
+			// 濒死求桃窗走 cardSavable 链（与 cardEnabled 独立）——不封锁则濒死时仍能当【桃】救人
+			cardSavable(card, player) {
+				if (get.position(card) != "h") return;
+				if (!["tao", "jiu"].includes(get.name(card))) return;
+				return false;
+			},
+		},
+		enable: "chooseToUse",
+		filterCard(card) {
+			if (get.position(card) != "h") return false;
+			return ["tao", "jiu"].includes(get.name(card));
+		},
+		viewAsFilter(player) {
+			return player.countCards("h", (card) => ["tao", "jiu"].includes(get.name(card))) > 0;
+		},
+		selectCard: 1,
+		position: "h",
+		chooseButton: {
+			dialog(event, player) {
+				const list = [
+					["锦囊", "", "zengbin"],
+					["锦囊", "", "binglinchengxiax"],
+				].filter((info) => event.filterCard(get.autoViewAs({ name: info[2], isCard: true }, "unsure"), player, event));
+				return ui.create.dialog("祈征：将一张【桃】或【酒】当作", [list, "vcard"], "hidden");
+			},
+			filter(button, player) {
+				const evt = get.event().getParent();
+				return evt.filterCard(get.autoViewAs({ name: button.link[2], isCard: true }, "unsure"), player, evt);
+			},
+			check(button) {
+				const evt = get.event().getParent();
+				if (evt.type != "phase") return 1;
+				return get.player().getUseValue(get.autoViewAs({ name: button.link[2], isCard: true }), null, true);
+			},
+			backup(links, player) {
+				const name = links[0][2];
+				return {
+					audio: "qunyou_qizheng",
+					filterCard(card) {
+						if (get.position(card) != "h") return false;
+						return ["tao", "jiu"].includes(get.name(card));
+					},
+					selectCard: 1,
+					position: "h",
+					viewAs: { name, isCard: true },
+					popname: true,
+				};
+			},
+			prompt(links) {
+				return "祈征：将一张【桃】或【酒】当作【" + get.translation(links[0][2]) + "】使用";
+			},
+		},
+		filter(event, player) {
+			if (event.skill == "qunyou_qizheng" || event._skill == "qunyou_qizheng") return player.countCards("h") > 0;
+			if (!player.countCards("h", (card) => ["tao", "jiu"].includes(get.name(card)))) return false;
+			return ["zengbin", "binglinchengxiax"].some((name) => event.filterCard(get.autoViewAs({ name, isCard: true }, "unsure"), player, event));
+		},
+		hiddenCard(player, name) {
+			if (name != "zengbin" && name != "binglinchengxiax") return false;
+			return player.countCards("h", (card) => ["tao", "jiu"].includes(get.name(card))) > 0;
+		},
+		ai: {
+			order: 8,
+			result: { player: 1 },
+		},
+	},
+	// === 禳星 ===
+	// 当你处于濒死状态时，牌堆顶七张牌对你可见，且你可以将其中一张♦牌当【桃】使用。
+	qunyou_rangxing: {
+		audio: 2,
+		// 濒死时开启：把牌堆顶 7 张牌置为「对你可见」，并提供 ♦ 当【桃】的转化
+		trigger: { player: "dyingBegin" },
+		forced: true,
+		popup: false,
+		async content(event, trigger, player) {
+			player.addTempSkill("qunyou_rangxing_view", { global: ["dyingAfter"] });
+		},
+		subSkill: {
+			view: {
+				charlotte: true,
+				mark: true,
+				marktext: "星",
+				intro: {
+					name: "禳星",
+					// 「牌堆顶七张牌对你可见」：mark 浮窗列出牌堆顶 7 张（照原生知天 olsbzhitian 的 intro.mark 范式）
+					mark(dialog, count = 0, player) {
+						if (player !== game.me) return "牌堆顶七张牌可见";
+						const cards = lib.skill.qunyou_rangxing.getTopCards();
+						if (!cards.length) return dialog.addText("牌堆顶无牌");
+						dialog.add(cards);
+					},
+				},
+			},
+		},
+		// 牌堆顶七张（照知天 olsbzhitian.getCards：Array.from(ui.cardPile.childNodes).slice(0, num)）
+		getTopCards() {
+			if (game.online) return [];
+			if (ui.cardPile?.hasChildNodes !== false) {
+				return Array.from(ui.cardPile.childNodes).slice(0, 7);
+			}
+			return [];
+		},
+		// 联机同步（照知天 olsbzhitian.sync）
+		sync: {
+			getTopCards() {
+				if (ui.cardPile?.hasChildNodes !== false) {
+					return Array.from(ui.cardPile.childNodes).slice(0, 7);
+				}
+				return [];
+			},
+		},
+		// ♦ 牌当【桃】使用（濒死窗口）——素材必须来自**牌堆顶七张**，不能用手牌里的♦
+		enable: "chooseToUse",
+		filterCard: () => false,
+		selectCard: -1,
+		viewAs: { name: "tao", isCard: true },
+		// 濒死时先选「牌堆顶七张」里的一张♦作为素材（chooseButton），再走标准 useCard
+		chooseButton: {
+			dialog(event, player) {
+				// 「牌堆顶七张牌对你可见」⇒ dialog 显示**全部 7 张**（不预先过滤），
+				// 只有♦牌可点（由 filter 限制），其余牌仍可见但不可选。
+				const cards = lib.skill.qunyou_rangxing.getTopCards();
+				if (!cards.length) return ui.create.dialog("禳星：牌堆顶无牌");
+				return ui.create.dialog("禳星：将牌堆顶的一张♦牌当【桃】使用", [cards, "card"], "hidden");
+			},
+			filter(button, player) {
+				// 只允许♦牌被选中（其它牌仍在对话框里可见，但不可点）
+				return get.suit(button.link) == "diamond";
+			},
+			check(button) {
+				return 1;
+			},
+			backup(links, player) {
+				const card = links[0];
+				return {
+					audio: "qunyou_rangxing",
+					filterCard: () => false,
+					selectCard: -1,
+					viewAs: { name: "tao", isCard: true },
+					// 素材 = 牌堆顶选中的那张实体牌
+					async precontent(event, trigger, player2) {
+						if (!card || get.position(card, true) != "c" || get.suit(card) != "diamond") {
+							event.result.bool = false;
+							return;
+						}
+						event.result.cards = [card];
+					},
+				};
+			},
+			prompt(links) {
+				return "禳星：将牌堆顶的" + get.translation(links[0]) + "当【桃】使用";
+			},
+		},
+		filter(event, player) {
+			if (event.skill == "qunyou_rangxing" || event._skill == "qunyou_rangxing") return true;
+			// 只在濒死求桃窗口生效
+			if (!player.isDying()) return false;
+			// 牌堆顶七张里有 ♦ 牌可当桃
+			return lib.skill.qunyou_rangxing.getTopCards().some((card) => get.suit(card) == "diamond");
+		},
+		prompt: "禳星：将牌堆顶的一张♦牌当【桃】使用",
+		ai: {
+			order: 9,
+			save: true,
+			skillTagFilter(player, tag) {
+				if (tag != "save") return false;
+				return lib.skill.qunyou_rangxing.getTopCards().some((card) => get.suit(card) == "diamond");
+			},
+		},
+	},
+	// === 妆神 ===
+	// 一名角色的结束阶段，你可以对其使用一张非基本牌；结算结束后，若其手牌数变化，
+	// 你用其任意张手牌交换牌堆顶七张牌中的等量张牌。
+	// 「对其使用一张非基本牌」= 选牌即用（用户 2026-11-22 拍板：目标自动锁定为该角色，
+	// 不再有目标选择环节；借刀杀人结算内的「选杀目标」由牌自身流程保留）。
+	// 装备牌/无中生有这类 toself 牌（filterTarget 要求 target===player）也能对 target 使用：
+	// 给 target 挂目标视角的 mod.targetEnabled（张方口径，memory 202）——默认链放行不了的
+	// toself 牌按「target 为使用者」自查（装备含 canEquip 替换预检），普通牌走原规则。
+	// 无距离限制：chooseCard 过滤不查距离（targetEnabled 不含）+ 结算 nodistance=true
+	// （content.js:2259 逐目标 canUse 读 event.nodistance）。
+	// 「你用其手牌交换牌堆顶」= 重言 starzhongyan（sp2.js:3469）范式：chooseToMove 双列表
+	// （你为操作者）+ filterMove 限跨列 + filterOk 校验等量且至少一对 + 反向 insert 置顶结算。
+	qunyou_zhuangshen_equip: {
+		charlotte: true,
+		mod: {
+			targetEnabled(card, player, target) {
+				// 仅妆神的使用窗/结算内生效（事件标志，双路覆盖：chooseToUse 直读、useCard 沿父链）
+				const evt = get.event();
+				const flag = evt && (evt.qunyou_zhuangshen_equip || evt.getParent("useCard")?.qunyou_zhuangshen_equip);
+				if (!flag) return;
+				// ⚠️ 两个坑：
+				//  ① 本 mod 内严禁调用 lib.filter.targetEnabled/targetEnabledx——其内部
+				//     checkMod("targetEnabled") 会回到本 mod → 无限递归（栈溢出，2026-11-22 实测）；
+				//  ② filterTarget 不一定是函数（增兵减灶 zengbin 是布尔 true，sp.js:342）——
+				//     按原生 targetEnabled 尾段口径（library/index.js:11117-11123）分派：布尔直用、
+				//     函数调用、其它=false。
+				const info = get.info(card);
+				if (!info || info.type == "basic") return;
+				const filterTarget = info.filterTarget;
+				const judge = (user) => {
+					if (typeof filterTarget === "boolean") return filterTarget;
+					if (typeof filterTarget === "function") return Boolean(filterTarget(card, user, target));
+					return false;
+				};
+				// 默认链（本 mod 之后的 targetEnabled 尾段）能放行的（顺手/过拆/兵临/增兵减灶/借刀…）
+				// 返回 undefined 走原规则；默认链拦掉的 toself 牌（无中生有/装备）以 target 为使用者自查
+				if (judge(player)) return;
+				return judge(target);
+			},
+		},
+	},
+	qunyou_zhuangshen: {
+		// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那条避免双日志（同纶模式）
+		popup: false,
+		audio: 2,
+		trigger: { global: "phaseJieshuBegin" },
+		filter(event, player) {
+			if (!player.isIn() || !event.player?.isIn()) return false;
+			// ① 实体非基本牌可对 target 使用（普通牌 canUse；toself 牌（无中生有/装备）按
+			//    「target 为使用者」自查口径——结算时由 target 视角 mod 放行，此处同口径预判）
+			if (
+				player.countCards("he", (card) => {
+					if (get.type(card) == "basic") return false;
+					return player.canUse(card, event.player, false, true) || lib.filter.targetEnabled(card, event.player, event.player);
+				}) > 0
+			) {
+				return true;
+			}
+			// ② 通用转化聚合（不硬编码任何转化技）：任意非基本牌名经 hasUsableCard 判定——
+			//    它聚合手牌实体 + 全部 enable chooseToUse 转化技的 viewAsFilter/hiddenCard
+			//    （player.js:2951），技能 filter 内的 event.filterCard(vcard) 会自动采用
+			//    当前窗的过滤口径 → 未来新增的印牌技无需改妆神。
+			//    窗外评估不校验各技 filter（hasUsableCard 的已知口径），可能略宽——
+			//    宽弹出的窗若无候选可点取消跳过，不会卡死。
+			return lib.inpile.some((name) => get.type(name) != "basic" && player.hasUsableCard(name, "use"));
+		},
+		async cost(event, trigger, player) {
+			const target = trigger.player;
+			const res = await player
+				.chooseBool(`妆神：是否对${get.translation(target)}使用一张非基本牌？`)
+				.set("ai", () => {
+					// 队友（或自己）才配合：换牌主要为其调整手牌
+					return target == player || get.attitude(player, target) > 0;
+				})
+				.forResult();
+			event.result = res?.bool ? { bool: true, cost_data: { target } } : { bool: false };
+		},
+		async content(event, trigger, player) {
+			const target = event.cost_data.target;
+			if (!target?.isIn() || !player.isIn()) return;
+			const before = target.countCards("h");
+			// toself 牌（无中生有/装备）放行：给 target 挂目标视角 mod，本次 useCard 结算完自动卸下
+			target.addTempSkill("qunyou_zhuangshen_equip", { global: "useCardAfter" });
+			// 使用窗（保留祈征等印牌技按钮：chooseToUse 窗会列出全部 enable chooseToUse 技能）。
+			// 「选了牌直接用」：selectTarget=-1 → 引擎 processSelection 自动选中唯一可选目标
+			// （check.js range[1]<=-1 分支，装备/无中不点目标的同款机制）→ 无需手动点目标。
+			// filterTarget 锁死唯一目标=该角色；targetEnabledx 不含距离（顺手等 range 牌可选）；
+			// 印牌技（祈征/挑龙）走 backup → result.card（转化后的牌），普通牌用 picked.cards[0]。
+			const use = await player
+				.chooseToUse({
+					prompt: `妆神：对${get.translation(target)}使用一张非基本牌（无距离限制）`,
+					chooseonly: true,
+					// 事件标志：mod.targetEnabled 的生效判据（窗内直读；useCard 沿父链）
+					qunyou_zhuangshen_equip: true,
+					// position 含装备区（装备牌可对 target 使用）；filter 与 cost.filter 同口径
+					// → 没有可选内容时 filter=false，技能自动跳过、不弹询问
+					position: "he",
+					filterCard: (card) => get.type(card) != "basic" && player.canUse(card, target, false, true),
+					selectTarget: -1,
+					filterTarget: (card, me, to) => to == target && lib.filter.targetEnabledx(card, me, to),
+				})
+				.forResult();
+			const picked = use?.cost_data?.result || use;
+			if (!use?.bool || !picked?.cards?.length) return;
+			const targets = (picked.targets || []).filter((t) => t?.isIn());
+			if (!targets.length) return;
+			if (!targets.includes(target)) return;
+			player.logSkill("qunyou_zhuangshen", target);
+			// 印牌技经 backup → result.card（如祈征的增兵减灶/兵临城下 vcard）；普通牌用实体牌。
+			// targets=[target]：「对其使用」=以该角色为唯一目标（南蛮/万箭等也只对其结算；
+			// 无中生有 content 按 event.target 摸牌、装备 equipCard 装到 event.target 身上）；
+			// 结算逐目标 canUse 查距离（content.js:2259 读 event.nodistance）——置 true 同步绕过
+			const useEvt = player.useCard(picked.card || picked.cards[0], picked.cards, targets);
+			useEvt.nodistance = true;
+			useEvt.qunyou_zhuangshen_equip = true;
+			await useEvt;
+			if (!target.isIn() || !player.isIn()) return;
+			// 结算结束后，若其手牌数变化
+			const after = target.countCards("h");
+			if (after == before) return;
+			const topCards = lib.skill.qunyou_rangxing.getTopCards();
+			if (!topCards.length || !target.countCards("h")) return;
+			// 「你用其任意张手牌交换牌堆顶七张牌中的等量张牌」：你是操作者（重言范式）
+			const result = await player
+				.chooseToMove(`妆神：用${get.translation(target)}的手牌与牌堆顶的牌交换（任意对，两组需等量）`, true)
+				.set("list", [
+					["牌堆顶", topCards.slice()],
+					[get.translation(target) + "的手牌", target.getCards("h").slice()],
+				])
+				.set("filterMove", (from, to, moved) => {
+					// 只允许跨列表交换，禁止同列重排
+					if (typeof to == "number") return false;
+					const pos1 = moved[0].includes(from.link) ? 0 : 1;
+					const pos2 = moved[0].includes(to.link) ? 0 : 1;
+					return pos1 != pos2;
+				})
+				.set("filterOk", (moved) => {
+					// 「等量张」且至少一对：堆顶列里混入的手牌数 == 手牌列里混入的堆顶牌数
+					const n1 = moved[0].filter((card) => get.owner(card)).length;
+					const n2 = moved[1].filter((card) => !get.owner(card)).length;
+					return n1 > 0 && n1 == n2;
+				})
+				.set("processAI", (list) => {
+					// 为 target 调整（cost 已按态度过滤）：其手牌里价值最低的与牌堆顶价值高于它的牌贪心配对
+					const tops = list[0][1].slice();
+					const hands = list[1][1].slice();
+					const val = (card) => get.value(card, target);
+					const topSorted = tops.slice().sort((a, b) => val(b) - val(a));
+					const handSorted = hands.slice().sort((a, b) => val(a) - val(b));
+					const used = new Set();
+					const pairs = [];
+					for (const hand of handSorted) {
+						const best = topSorted.find((card) => !used.has(card) && val(card) > val(hand));
+						if (best) {
+							used.add(best);
+							pairs.push([best, hand]);
+						}
+					}
+					const newTops = tops.slice();
+					const newHands = hands.slice();
+					for (const [top, hand] of pairs) {
+						newTops[newTops.indexOf(top)] = hand;
+						newHands[newHands.indexOf(hand)] = top;
+					}
+					return [newTops, newHands];
+				})
+				.forResult();
+			if (!result?.bool) return;
+			// 结算（照重言 starzhongyan：换出的手牌置顶，亮出的堆顶牌进其手牌）
+			const lose = result.moved[0].slice();
+			const gain = result.moved[1].slice().filter((card) => !get.owner(card));
+			if (lose.some((card) => get.owner(card))) {
+				await target.lose(
+					lose.filter((card) => get.owner(card)),
+					ui.special
+				);
+			}
+			await game.cardsGotoPile(lose.slice().reverse(), "insert");
+			game.updateRoundNumber();
+			if (gain.length) {
+				await target.gain(gain, "draw");
+			}
+			game.log(player, "令", target, "与牌堆顶交换了", get.cnNumber(gain.length), "张牌");
+		},
+		ai: {
+			order: 4,
+			result: { player: 1 },
+		},
+	},
 	// === 挑龙 ===
 	qunyou_tiaolong: {
 		audio: 2,

@@ -151,6 +151,10 @@ const chashui_qiaozhu = {
 	audio: 2,
 	enable: "phaseUse",
 	usable: 1,
+	// 仿原生「问卦」(wengua:{global:"wengua2"})：他人侧巧筑用 global 注册，
+	// 任何角色都能用（filter 自行判断场上有无巧筑拥有者），但**不进入任何角色的技能列表**，
+	// 因此其他角色技能栏不会出现“巧筑”的技能描述。
+	global: "chashui_qiaozhu_o",
 	filter(event, player) {
 		return player.countCards("he") > 0;
 	},
@@ -185,37 +189,6 @@ const chashui_qiaozhu = {
 	ai: {
 		order: 8,
 		result: { player: 1 },
-	},
-	group: ["chashui_qiaozhu_mount"],
-	subSkill: {
-		// 把「巧筑」的他人侧挂给所有其他角色（group 挂不到别人身上，坑-清单.md:34）
-		// 范例 mbpanxiang（mobile.js:13837）、dawu（extra.js:2399）
-		// ⚠️ 不能在 init 里挂：开局 `for (i) game.players[i].init(...)` 按座次逐个初始化
-		//   （noname/game/index.js:3294-3308），而 player.init 开头就 clearSkills(true)
-		//   （noname/library/element/player.js:3400）⇒ 座次排在巧筑拥有者**之后**的角色，
-		//   其 init 会把刚挂上的 _o 又清掉（clearSkills 只保 superCharlotte，player.js:11670-11682）。
-		//   改为 gameStart / changeSkillsAfter 挂载：此时全员 init 已完成，换将/中途获得也能补挂。
-		mount: {
-			charlotte: true,
-			sub: true,
-			forced: true,
-			silent: true,
-			popup: false,
-			trigger: { global: ["gameStart", "changeSkillsAfter"] },
-			filter(event, player) {
-				return player.hasSkill("chashui_qiaozhu");
-			},
-			content(event, trigger, player) {
-				game.countPlayer((current) => {
-					if (current != player) current.addSkill("chashui_qiaozhu_o");
-				});
-			},
-		},
-	},
-	onremove(player) {
-		// 场上还有人持有巧筑时不要拆（巧筑可能被复制/转移给其他角色）
-		if (game.hasPlayer((current) => current.hasSkill("chashui_qiaozhu"))) return;
-		game.countPlayer((current) => current.removeSkill("chashui_qiaozhu_o"));
 	},
 };
 
@@ -2766,7 +2739,15 @@ const chashui_zaidePlan = defineSkill({
 	},
 	ai: {
 		order: 4,
-		result: { player: 1 },
+		result: {
+			// 载德「重铸 + 令等量人摸牌 + 冻结该属性」：AI 反复发动收益极低，而 filter 因重铸等量换新牌可永真，
+			// ⇒ AI 会无限发动（人类不受影响，不限次）。收缩：本阶段（phaseNumber）AI 只主动发动一次，之后返回 -1。
+			player(player) {
+				if (player.storage.chashui_zaide_ai_phase === game.phaseNumber) return -1;
+				player.storage.chashui_zaide_ai_phase = game.phaseNumber;
+				return 1;
+			},
+		},
 	},
 	group: ["clear"],
 	sub: {
@@ -5287,7 +5268,9 @@ const chashui_debao = {
 		for (const current of game.filterPlayer((c) => c != player).sortBySeat(player)) {
 			if (!current.isIn() || !current.countCards("h")) continue;
 			// 描述「其他角色**可以**依次…」⇒ 这里的选择不能 forced（forced 会去掉取消按钮，等于逼人点确定）
-			const result = await current.chooseCard("h", [0, Infinity], "德报：将任意张手牌置于牌堆顶").forResult();
+			const result = await current.chooseCard("h", [0, Infinity], "德报：将任意张手牌置于牌堆顶")
+				.set("ai", (card) => (get.attitude(current, player) > 0 ? 4 - get.value(card) : 0))
+				.forResult();
 			if (!result.bool || !result.cards || !result.cards.length) continue;
 			await current.lose(result.cards, ui.cardPile, "insert");
 			total += result.cards.length;
@@ -5345,19 +5328,28 @@ const chashui_chizong = {
 	},
 	filter(event, player) {
 		const used = player.storage.chashui_chizong_used || {};
-		if (!used.recover && game.hasPlayer((current) => current.isMaxHandcard() && current.isDamaged())) return true;
-		if (!used.draw && game.hasPlayer((current) => current.isMaxHp())) return true;
+		// 两效果都给目标好处（回复/摸两张）⇒ 只对队友用：要求存在「友方可选目标」才允许发动
+		if (!used.recover && game.hasPlayer((current) => current != player && current.isMaxHandcard() && current.isDamaged() && get.attitude(player, current) > 0)) return true;
+		if (!used.draw && game.hasPlayer((current) => current != player && current.isMaxHp() && get.attitude(player, current) > 0)) return true;
 		return false;
 	},
 	async content(event, trigger, player) {
 		const used = player.storage.chashui_chizong_used || {};
+		const recoverOk = (c) => c != player && c.isMaxHandcard() && c.isDamaged() && get.attitude(player, c) > 0;
+		const drawOk = (c) => c != player && c.isMaxHp() && get.attitude(player, c) > 0;
 		const modes = [];
-		if (!used.recover && game.hasPlayer((current) => current.isMaxHandcard() && current.isDamaged())) modes.push(["recover", "令一名手牌数最多的角色回复1点体力"]);
-		if (!used.draw && game.hasPlayer((current) => current.isMaxHp())) modes.push(["draw", "令一名体力值最大的角色摸两张牌"]);
+		if (!used.recover && game.hasPlayer(recoverOk)) modes.push(["recover", "令一名手牌数最多的角色回复1点体力"]);
+		if (!used.draw && game.hasPlayer(drawOk)) modes.push(["draw", "令一名体力值最大的角色摸两张牌"]);
 		if (!modes.length) return;
 		let mode = modes[0][0];
 		if (modes.length > 1) {
-			const result = await player.chooseControl(modes.map((item) => item[1])).set("ai", () => 0).forResult();
+			// 有队友可选的项优先；两项都有友方可选时优先回复已受伤队友（更急迫）
+			const result = await player.chooseControl(modes.map((item) => item[1])).set("ai", () => {
+				const rec = modes.findIndex((m) => m[0] == "recover");
+				const drw = modes.findIndex((m) => m[0] == "draw");
+				if (rec >= 0) return rec;
+				return drw >= 0 ? drw : 0;
+			}).forResult();
 			mode = modes[result.index || 0][0];
 		}
 		// ⚠️ 先记已用再选目标：只要选定了项就消耗该项，避免 AI 在 chooseTarget 取消后 used 未推进 →
@@ -5435,7 +5427,32 @@ const chashui_yihuo = {
 		player.logSkill("chashui_yihuo");
 		const result = await player
 			.chooseControl(["摸一张牌", "摸两张牌", "摸三张牌"])
-			.set("ai", () => 1)
+			.set("ai", () => {
+				// 溢祸：摸 N 张后「手牌最多的角色依次各弃 num 张（num=手牌最多者数量）」。
+				// 关键：摸多了可能让「自己」变成手牌最多而被迫弃牌。策略：
+				//  - 摸3时若弃牌目标里没有自己/队友 → 摸3（白赚）；
+				//  - 若自己/队友要弃、但每人只弃 ≤2 张（代价小）→ 也可摸3；
+				//  - 否则取"不让自己/队友进手牌最多集合"的最大 N（多为敌人时摸恰好不成为最多）；
+				//  - 都难免伤及自己/队友 → 摸最少（1），并由 check 尽量不发动。
+				const others = game.filterPlayer((c) => c != player && c.isIn());
+				const otherMax = others.length ? Math.max(...others.map((c) => c.countCards("h"))) : 0;
+				const base = player.countCards("h");
+				const evalN = (n) => {
+					const after = base + n;
+					const maxH = Math.max(otherMax, after);
+					const set = others.filter((c) => c.countCards("h") == maxH);
+					if (after == maxH) set.push(player);
+					const num = set.length;
+					const friend = set.filter((c) => c == player || get.attitude(player, c) > 0).length;
+					return { after, maxH, num, friend };
+				};
+				const cand = [1, 2, 3].map(evalN);
+				const e3 = cand[2];
+				if (e3.friend == 0) return 2;
+				if (e3.num <= 2 && e3.friend * e3.num <= 4) return 2;
+				for (let i = 2; i >= 0; i--) if (cand[i].friend == 0) return i;
+				return 0;
+			})
 			.forResult();
 		await player.draw((result.index || 0) + 1);
 		const targets = game.filterPlayer((current) => current.isMaxHandcard()).sortBySeat(player);
@@ -5448,7 +5465,16 @@ const chashui_yihuo = {
 		}
 	},
 	check(event, player) {
-		return true;
+		// 若摸最少（1 张）时「手牌最多者集合」里队友多于敌人 → 发动只会让队友白弃牌，不发动
+		const others = game.filterPlayer((c) => c != player && c.isIn());
+		const otherMax = others.length ? Math.max(...others.map((c) => c.countCards("h"))) : 0;
+		const after = player.countCards("h") + 1;
+		const maxH = Math.max(otherMax, after);
+		const set = others.filter((c) => c.countCards("h") == maxH);
+		if (after == maxH) set.push(player);
+		const friend = set.filter((c) => c == player || get.attitude(player, c) > 0).length;
+		const enemy = set.filter((c) => c != player && get.attitude(player, c) < 0).length;
+		return friend <= enemy;
 	},
 };
 
@@ -5630,7 +5656,22 @@ const chashui_shiwan = {
 		while (true) {
 			if (!player.isIn()) return;
 			if (x > 0) {
-				const go = await player.chooseBool(`食万：是否重复此流程？（X = ${x}）`).set("ai", () => true).forResult();
+				const go = await player
+					.chooseBool(`食万：是否重复此流程？（X = ${x}）`)
+					.set("ai", () => {
+						// 重复会再摸 1（x 递增），随后手牌最多者各弃「至少 x+1 张」。
+						// 与溢祸同理：若下一轮会让队友/自己蒙受较多弃牌损失 → 不重复。
+						const nextX = x + 1;
+						const others = game.filterPlayer((c) => c != player && c.isIn());
+						const base = player.countCards("h") + 1; // 下一轮先摸 1 张后的自己手牌
+						const otherMax = others.length ? Math.max(...others.map((c) => c.countCards("h"))) : 0;
+						const maxH = Math.max(otherMax, base);
+						const set = others.filter((c) => c.countCards("h") == maxH);
+						if (base == maxH) set.push(player);
+						const friend = set.filter((c) => c == player || get.attitude(player, c) > 0).length;
+						return friend * nextX <= 2;
+					})
+					.forResult();
 				if (!go.bool) return;
 			}
 			await player.draw(1);
@@ -8039,7 +8080,18 @@ const chashui_andongPlan = defineSkill({
 		const shan = target.getCards("h", { name: "shan" });
 		if (shan.length) await target.recast(shan);
 	},
-	ai: { order: 6, result: { player: 1 } },
+	ai: {
+		order: 6,
+		result: {
+			// 安东「重铸所有【杀】+摸1」：AI 反复发动收益低，而重铸等量换新牌可使 filter(有【杀】) 永真 ⇒ 无限发动。
+			// 收缩：本阶段（phaseNumber）AI 只主动发动一次，之后返回 -1。用阶段号自动过期，无需手写清理。
+			player(player) {
+				if (player.storage.chashui_andong_ai_phase === game.phaseNumber) return -1;
+				player.storage.chashui_andong_ai_phase = game.phaseNumber;
+				return 1;
+			},
+		},
+	},
 	group: ["damage"],
 	sub: {
 		damage: {
@@ -8050,7 +8102,10 @@ const chashui_andongPlan = defineSkill({
 		popup: false,
 		trigger: { player: "damageAfter" },
 		async content(event, trigger, player) {
-			const go = await player.chooseBool("安东：是否展示所有手牌，重铸所有【闪】？").forResult();
+			const go = await player
+				.chooseBool("安东：是否展示所有手牌，重铸所有【闪】？")
+				.set("ai", () => player.countCards("h", { name: "shan" }) > 0 || player.isDamaged())
+				.forResult();
 			if (!go.bool) return;
 			player.logSkill("chashui_andong");
 			await lib.chashuiAndongShow(player);
@@ -8117,18 +8172,15 @@ const chashui_yingshiPlan = defineSkill({
 			// 没有获得手牌（如摸 0 张、获得装备区的牌）时不改变已有标记；
 			// 原型只处理 move.toArea == Card.PlayerHand。
 			if (!gained.length) return;
-			// 先清旧标记（gaintag 与 storage 都清）
-			player.removeGaintag("chashui_yingshi");
-			player.getCards("h").forEach((card) => {
-				if (card.storage) delete card.storage.chashui_yingshi;
-			});
+			// 仅当本次获得的牌数为 1 时，令该牌获得「应势」标记；
+			// 不再清除其他手牌上的「应势」标记（已按需求去掉「其他手牌上的标记被清除」的逻辑）。
 			if (gained.length == 1) {
 				const card = gained[0];
 				if (!card.storage) card.storage = {};
 				card.storage.chashui_yingshi = true;
 				player.addGaintag(card, "chashui_yingshi");
+				player.markSkill("chashui_yingshi");
 			}
-			player.markSkill("chashui_yingshi");
 		},
 		},
 		use: {
@@ -8190,7 +8242,10 @@ const chashui_yingshi_lose = chashui_yingshiPlan.skills.chashui_yingshi_lose;
 
 // —— 卞夫人 · 兰心 ——
 lib.chashuiLanxinFlow = async (player) => {
-	const result = await player.chooseToDiscard("兰心：弃置任意张手牌", "h", [1, Infinity], true).forResult();
+	const result = await player
+		.chooseToDiscard("兰心：弃置任意张手牌", "h", [1, Infinity], true)
+		.set("ai", (card) => 8 - get.value(card))
+		.forResult();
 	if (!result.bool) return;
 	// 「以此法弃置的牌数」= 整个流程弃置的总数（含「调整至体力值」弃掉的部分）
 	let discarded = result.cards.length;
@@ -8235,7 +8290,9 @@ const chashui_lanxinPlan = defineSkill({
 			return player.countCards("h") > player.getHp();
 		},
 		async content(event, trigger, player) {
-			const go = await player.chooseBool("兰心：是否弃置任意张手牌，然后将手牌数调整至体力值？").forResult();
+			const go = await player.chooseBool("兰心：是否弃置任意张手牌，然后将手牌数调整至体力值？")
+				.set("ai", () => true)
+				.forResult();
 			if (!go.bool) return;
 			player.logSkill("chashui_lanxin");
 			await lib.chashuiLanxinFlow(player);
@@ -8472,6 +8529,7 @@ const chashui_shushen = {
 			// （game/index.js:6902 useCache、:6903-6915 filterCache 返回 !event.complexCard；game/check.js:21-40 的 cacheId 对 type=="card" 只由已选 button 决定 ⇒ 纯选牌时恒为 0）
 			// ⇒ 缓存只按「空选择」算一次，同花色第二张仍可点。原生「花色互异」范本 character/xianding.js:29147 同样写 complexCard
 			.set("complexCard", true)
+			.set("ai", (card) => 6 - get.value(card))
 			.forResult();
 		if (!result.bool) {
 			event.result = { bool: false };
@@ -8512,7 +8570,9 @@ const chashui_shushen_watch = {
 		delete player.storage.chashui_shushen_num;
 		player.removeSkill("chashui_shushen_watch");
 		if (!target || !target.isAlive()) return;
-		const go = await player.chooseBool(`淑慎：是否令${get.translation(target)}摸${get.cnNumber(num)}张牌？`).forResult();
+		const go = await player.chooseBool(`淑慎：是否令${get.translation(target)}摸${get.cnNumber(num)}张牌？`)
+			.set("ai", () => get.attitude(player, target) > 0)
+			.forResult();
 		if (!go.bool) return;
 		player.logSkill("chashui_shushen", target);
 		await target.draw(num);
@@ -8540,12 +8600,18 @@ const chashui_xiuren = {
 	async content(event, trigger, player) {
 		const target = trigger.player;
 		if (player.storage.chashui_xiuren) {
-			const go = await target.chooseBool(`修仁：是否令${get.translation(player)}摸两张牌？`).forResult();
+			// 阴：由回复体力的 target 决定是否令甘夫人摸两张 → target 对甘夫人友好才给
+			const go = await target.chooseBool(`修仁：是否令${get.translation(player)}摸两张牌？`)
+				.set("ai", () => get.attitude(target, player) > 0)
+				.forResult();
 			if (!go.bool) return;
 			player.logSkill("chashui_xiuren", target);
 			await player.draw(2);
 		} else {
-			const go = await player.chooseBool(`修仁：是否令${get.translation(target)}摸两张牌？`).forResult();
+			// 阳：甘夫人决定是否令回复体力的 target 摸两张 → 对队友才给
+			const go = await player.chooseBool(`修仁：是否令${get.translation(target)}摸两张牌？`)
+				.set("ai", () => get.attitude(player, target) > 0)
+				.forResult();
 			if (!go.bool) return;
 			player.logSkill("chashui_xiuren", target);
 			await target.draw(2);
@@ -8613,6 +8679,7 @@ lib.card.chashui_zhenqu_duel = {
 			}
 			const res2 = await current
 				.chooseTarget("振躯：选择一名除你们外的角色", (card, player2, target2) => target2 != player2 && target2 != player && target2 != target)
+				.set("ai", (target2) => -get.attitude(current, target2))
 				.forResult();
 			if (!res2.bool) {
 				await current.damage(other, 1);
@@ -8782,6 +8849,7 @@ const yanzhuPlan = defineSkill({
 				if (gainer == target || gainer == player || !gainer.isAlive() || !target.isAlive()) continue;
 				const go = await gainer
 					.chooseBool(`宴诛：是否对${get.translation(target)}使用一张伤害牌？（无距离与次数限制）`)
+					.set("ai", () => get.attitude(gainer, target) < 0)
 					.forResult();
 				if (!go.bool) continue;
 				// 原生范式（character/sp2.js:13911-13916）：目标固定用 filterTarget，次数用 addCount:false，
@@ -8848,6 +8916,7 @@ const chashui_xingxuePlan = defineSkill({
 			if (!target.isAlive() || target.countCards("h") <= target.getHp()) continue;
 			const result = await target
 				.chooseCard(`兴学：将至少一张牌置于牌堆顶`, [1, Infinity], "he", true)
+				.set("ai", (card) => 4 - get.value(card))
 				.forResult();
 			if (!result.bool) continue;
 			const cards = result.cards.slice();
@@ -9203,7 +9272,9 @@ const chashui_fenyuanPlan = defineSkill({
 		return player.countCards("h") > 0;
 	},
 	async cost(event, trigger, player) {
-		const go = await player.chooseBool("焚缘：是否将一张手牌当【出其不意】使用？").forResult();
+		const go = await player.chooseBool("焚缘：是否将一张手牌当【出其不意】使用？")
+			.set("ai", () => game.hasPlayer((c) => c != player && player.canUse({ name: "chuqibuyi", isCard: true }, c)))
+			.forResult();
 		if (!go.bool) {
 			event.result = { bool: false };
 			return;
@@ -9216,6 +9287,7 @@ const chashui_fenyuanPlan = defineSkill({
 		while (guard++ < 10) {
 			const result = await player
 				.chooseCard("焚缘：将一张手牌当【出其不意】使用", "h", 1)
+				.set("ai", (card) => (get.suit(card, false) == "spade" ? 12 : 6) - get.value(card))
 				.forResult();
 			if (!result.bool) break;
 			const card = result.cards[0];
@@ -9773,7 +9845,9 @@ const chashui_jindui = {
 		if (!choice || !from.isIn()) return;
 		if (choice.index == 0) {
 			// 议事：张裔展示一张手牌，与此牌颜色比对
-			const result = await player.chooseCard("h", "近对：请展示一张手牌参与议事", true).forResult();
+			const result = await player.chooseCard("h", "近对：请展示一张手牌参与议事", true)
+				.set("ai", (card2) => (get.color(card2) == get.color(card) ? 12 : 0) - get.value(card2))
+				.forResult();
 			if (!result.bool) return;
 			const card2 = result.cards[0];
 			await player.showCards([card2], get.translation(player) + "【近对】议事");
@@ -9896,12 +9970,22 @@ const chashui_kuipan = {
 	filter(event, player) {
 		// 伤害牌判定用 get.tag(card, "damage")
 		if (!get.tag(event.card, "damage")) return false;
-		return game.hasPlayer((current) => current != player && current.isIn() && current.countCards("he") > 0 && event.targets?.includes(current));
+		// 目标须为本次伤害牌的目标，且至少能执行「收回装备牌」或「蓄谋一张牌」之一：
+		//   收回装备 = 装备区(e)有实体装备牌；蓄谋 = he 区有牌可扣置。
+		// 两项都执行不了（完全无牌）的目标不可选；若所有目标都不可选，技能不发动。
+		return game.hasPlayer(
+			(current) =>
+				current != player && current.isIn() && event.targets?.includes(current) && (current.countCards("e") > 0 || current.countCards("he") > 0)
+		);
 	},
 	logTarget: "targets",
 	async cost(event, trigger, player) {
 		const result = await player
-			.chooseTarget("溃叛：令一名目标角色收回一张装备牌或蓄谋一张牌", (card, player2, target) => trigger.targets?.includes(target) && target.isIn() && target.countCards("he") > 0)
+			.chooseTarget(
+				"溃叛：令一名目标角色收回一张装备牌或蓄谋一张牌",
+				(card, player2, target) =>
+					trigger.targets?.includes(target) && target.isIn() && (target.countCards("e") > 0 || target.countCards("he") > 0)
+			)
 			.set("ai", (target) => {
 				// 目标被蓄谋占判定区/弃装备 → 敌人正收益
 				return -get.attitude(player, target);
@@ -9912,31 +9996,45 @@ const chashui_kuipan = {
 			return;
 		}
 		const target = result.targets[0];
-		const choice = await target
-			.chooseControl("收回一张装备牌", "蓄谋一张牌")
-			.set("prompt", "溃叛：" + get.translation(player) + "令你选择一项")
-			.set("ai", () => {
-				// 有装备牌收回（无损）；否则蓄谋（选低价值牌）
-				return target.countCards("e") > 0 ? 0 : 1;
-			})
-			.forResult();
-		if (!choice) {
+		// 按目标实际能执行的项决定：
+		//   只有一项可行 → 直接默认该项，不再询问；
+		//   两项都可行 → 令目标二选一。
+		const canEquip = target.countCards("e") > 0;
+		const canPrem = target.countCards("he") > 0;
+		let choiceIndex;
+		if (canEquip && !canPrem) choiceIndex = 0;
+		else if (!canEquip && canPrem) choiceIndex = 1;
+		else if (!canEquip && !canPrem) {
+			// 理论上 filter 已排除，防御：不可执行则不发动
 			event.result = { bool: false };
 			return;
+		} else {
+			const choice = await target
+				.chooseControl("收回一张装备牌", "蓄谋一张牌")
+				.set("prompt", "溃叛：" + get.translation(player) + "令你选择一项")
+				.set("ai", () => 0)
+				.forResult();
+			if (!choice) {
+				event.result = { bool: false };
+				return;
+			}
+			choiceIndex = choice.index;
 		}
-		event.result = { bool: true, targets: [target], cost_data: { choice: choice.index } };
+		event.result = { bool: true, targets: [target], cost_data: { choice: choiceIndex } };
 	},
 	async content(event, trigger, player) {
 		const target = event.targets[0];
 		if (event.cost_data.choice == 0) {
-			// 收回一张装备牌（he 区任一装备牌 → 取回手牌区；原为手牌则无变化）
-			const res = await target.chooseCard("he", "溃叛：请收回一张装备牌", 1, (card) => get.type(card) == "equip", true).forResult();
+			// 收回一张装备牌：必须是装备区(e)里的**实体**装备牌（不是手牌里一张装备类型的牌）
+			const res = await target.chooseCard("e", "溃叛：请收回一张装备牌", 1, (card) => get.position(card) == "e", true).forResult();
 			if (res.bool && res.cards?.length) {
 				const card = res.cards[0];
-				if (get.position(card) != "h") await target.gain([card]);
+				await target.gain([card]);
 			}
 		} else {
-			const res = await target.chooseCard("he", "溃叛：请选择一张牌蓄谋", 1, true).forResult();
+			const res = await target.chooseCard("he", "溃叛：请选择一张牌蓄谋", 1, true)
+				.set("ai", (card) => -get.value(card))
+				.forResult();
 			if (res.bool && res.cards?.length) {
 				const card = res.cards[0];
 				// 无条件扣置为官方蓄谋牌：选牌区为 he，本身不可能在判定区；
@@ -9965,9 +10063,11 @@ const chashui_kuipan = {
 // 「视为使用」统一走 chooseUseTarget 单对象形式（player.js:6428 分支）：
 //   addCount:false 对应「不计数」——content.js:2234 在 addCount===false 时跳过 cardUsable 检查；
 //   logSkill:"chashui_hejian" 由 content.js:2378-2383 透传成 useCard 事件的 skill 归因。
-// 【无中生有】是 toself 无目标牌（standard.js:1931-1936 selectTarget:-1 / filterTarget 仅自己），
+// 【无中生有】是「目标限自身」的无目标牌（standard.js:1931-1936 selectTarget:-1 / filterTarget 仅自己），
 //   content.js:2252 判定 range[1] <= -1 后走「无目标分支」：forced:true 跳过 chooseBool，
-//   targets2 由 filterTarget 收敛为自己，引擎按 toself 自行指向使用者，不弹目标框（同 bingshi.js:1825 potsongyan）。
+//   targets2 由 filterTarget 收敛为自己，引擎按 selectTarget:-1 自动指向使用者，不弹目标框（同 bingshi.js:1825 potsongyan）。
+//   ⚠️ 不要把这种牌称作「toself 牌」：toself 只是装备牌导入时补的元数据字段（game/index.js:8412-8413），
+//   全引擎无消费点；「目标=自己」由各牌 filterTarget 决定，「不弹目标框」由 selectTarget:-1 决定，两者与 toself 无关。
 // 【杀】/【过河拆桥】是有目标牌，先 hasUseTarget 判合法目标（含距离），落空则视为使用不成立。
 const chashui_hejian = {
 	audio: 2,
@@ -10005,8 +10105,9 @@ const chashui_hejian = {
 		const vcard = get.autoViewAs({ name: cardName, isCard: true }, []);
 		const promptText = "劾奸：视为使用一张【" + get.translation(cardName) + "】";
 		if (cardName == "wuzhong") {
-			// 无中生有是 toself 无目标牌：content.js:2252 判定 range[1] <= -1 后走无目标分支，
-			// forced:true 跳过 chooseBool 询问，targets2 由 filterTarget 收敛为使用者本人，不弹目标框。
+			// 无中生有是「目标限自身」的无目标牌：content.js:2252 判定 range[1] <= -1 后走无目标分支，
+			// forced:true 跳过 chooseBool 询问，targets2 由 filterTarget 收敛为使用者本人，不弹目标框
+			//（机制=selectTarget:-1 自动选中，与 toself 字段无关，toself 仅装备牌的纯元数据）。
 			await player.chooseUseTarget({
 				card: vcard,
 				forced: true,
@@ -10581,9 +10682,18 @@ const chashui_qiudui_a = {
 		order: 4,
 		result: {
 			player(player, target) {
-				// 决斗胜利（造成伤害）摸2；失败则步度根回收牌
-				const att = get.attitude(player, target);
-				return -att;
+				// 求对是「把一张牌当【决斗】对邓展使用」。收益口径（用户拍板）：
+				//  · 有〖戎笔〗时邓展稳赚：赢了（造成伤害）摸两张，输了（受伤）捡一大把牌；
+				//    且戎笔决斗完全能赢，"故意输"的动机是捡牌 + 让队友（施术者）摸两张。
+				//  · 所以：施术者是邓展队友、且（邓展能卖血 / 施术者能卖血）时值得发动。
+				const att = get.attitude(player, target); // player=施术者，target=邓展
+				if (att <= 0) return -att; // 对敌人用：照常进攻价值
+				// 队友对邓展用：只有"血能卖"才值得（换来邓展摸2/捡牌，或自己摸2）
+				const zangCanSell = target.hasSkillTag("maixie") || target.hp > 2;
+				const meCanSell = player.hasSkillTag("maixie") || player.hp > 2;
+				const hasRongbi = target.hasSkill("chashui_rongbi");
+				if (!zangCanSell && !meCanSell) return 0;
+				return hasRongbi ? 1.2 : 0.8;
 			},
 			target(player, target) {
 				return get.attitude(player, target) <= 0 ? -1 : 0.5;
@@ -10619,8 +10729,24 @@ const chashui_qiudui_eff = {
 		// ② 若你（邓展）因此受到伤害，获得决斗牌与响应牌中已进弃牌堆/处理区的
 		if (trigger.player == player && use) {
 			const cids = (use.cards || []).slice();
+			// 收集整场决斗中双方打出的所有实体牌：
+			//  ① 普通「打出【杀】」走 respond 事件（evt.cards 是实体杀牌）；
+			//  ② 转化技打出的【杀】（如戎笔印 viewAs 打出）走 useCard 事件（useResult→useCard，
+			//     带 respondTo 指向被响应的牌，cards 是转化底牌）——这类**不在 respond 历史里**，
+			//     只扫 respond 会漏掉，故同时扫 useCard 里 respondTo 指向本决斗者。
+			const sameCard = (a, b) => {
+				if (!a || !b) return false;
+				if (a === b) return true;
+				if (a.cardid && b.cardid && a.cardid === b.cardid) return true;
+				return false;
+			};
 			player.getHistory("respond", (evt) => {
 				if (evt.getParent("useCard") == use && evt.cards?.length) cids.addArray(evt.cards);
+			});
+			player.getHistory("useCard", (evt) => {
+				if (evt == use) return; // 决斗本体已由 use.cards 收集
+				const ry = evt.respondTo;
+				if (ry && sameCard(ry[1], use.card) && evt.cards?.length) cids.addArray(evt.cards);
 			});
 			const gainCards = cids.filter((card) => ["d", "o"].includes(get.position(card, true)));
 			if (gainCards.length && player.isIn()) await player.gain(gainCards, "gain2");
@@ -11133,7 +11259,9 @@ const chashui_xinghuan = {
 				if (!current || !current.isIn() || !player.isIn()) continue;
 				if (current.countCards("h") == 0) continue;
 				// 你替其选一张手牌（织宫「你替每名角色选」同款）
-				const res = await player.choosePlayerCard(current, "h", true, "兴唤：选择" + get.translation(current) + "的一张手牌视为【随机应变】").forResult();
+				const res = await player.choosePlayerCard(current, "h", true, "兴唤：选择" + get.translation(current) + "的一张手牌视为【随机应变】")
+					.set("ai", (button) => get.value(button.link, current))
+					.forResult();
 				if (res?.bool && res.cards?.length) {
 					const card = res.cards[0];
 					// 强制视为（mod.cardname）：用牌 tag 标记这张手牌（牌面可见标记，便于识别视为对象）
@@ -11211,9 +11339,11 @@ const chashui_shimi = {
 		player.updateMarks();
 	},
 	intro: {
-		// 三态转换技：markcount 显示当前态序号（1/2/3）
+		// 三态转换技：markcount 显示当前态序号（1/2/3）。
+		// 注意 changeZhuanhuanji 对 zhuanhuanji:"number" 是 addMark(+1) 累加不取模，storage 会一直涨（1,2,3,4,5…），
+		// 所以必须 %3 才能得到 0/1/2 轮转态号，再 +1 → 1/2/3。
 		markcount(storage, player) {
-			return ((storage ?? player.storage.chashui_shimi) || 0) + 1;
+			return (((storage ?? player.storage.chashui_shimi) || 0) % 3) + 1;
 		},
 		content(storage) {
 			const state = storage || 0;
@@ -11242,7 +11372,7 @@ const chashui_shimi = {
 	},
 	// 可印牌名：basic/trick、本回合未用、当前窗口可对某目标使用、且存在至少一张 he 素材能成立当前态牌库数量条件
 	getNames(player, event) {
-		const state = player.storage.chashui_shimi || 0;
+		const state = (player.storage.chashui_shimi || 0) % 3;
 		const heCards = player.getCards("he");
 		const used = lib.skill.chashui_shimi.getUsed(player);
 		return lib.inpile.filter((name) => {
@@ -11278,7 +11408,7 @@ const chashui_shimi = {
 		// backup：先选牌面（links）后选底牌——filterCard 按所选牌名的三态牌库数量条件筛底牌，viewAs 作转化牌
 		backup(links, player) {
 			const name = links[0][2];
-			const state = player.storage.chashui_shimi || 0;
+			const state = (player.storage.chashui_shimi || 0) % 3;
 			const countDst = lib.chashuiCountCardName(name);
 			return {
 				audio: "chashui_shimi",
@@ -11324,7 +11454,7 @@ const chashui_shimi = {
 const chashui_dingliu = {
 	audio: 2,
 	limited: true,
-	zhuanhuanji: true,
+	zhuanhuanji: "number",
 	mark: true,
 	marktext: "☯",
 	intro: {
@@ -11344,7 +11474,12 @@ const chashui_dingliu = {
 		// 可选发动：不能传 forced（否则去掉取消按钮 = 强制发动）。取消 → bool:false → 引擎不发动。
 		const result = await player
 			.chooseTarget("定流：与一名手牌数与你相等的其他角色" + ((player.storage.chashui_dingliu || 0) % 2 ? "各回复1点体力" : "各弃置一张牌"), (card, player2, target) => target != player2 && target.isIn() && target.countCards("h") == player2.countCards("h"))
-			.set("ai", (target) => get.attitude(player, target))
+			.set("ai", (target) => {
+				// 阳态（%2==0，两人各弃一张）只对敌；阴态（%2==1，两人各回复）只对友
+				const yang = ((player.storage.chashui_dingliu || 0) % 2) == 0;
+				const att = get.attitude(player, target);
+				return yang ? (att < 0 ? 1 : -1) : att;
+			})
 			.forResult();
 		if (!result.bool) {
 			event.result = { bool: false };
@@ -11453,7 +11588,7 @@ const chashui_shengzhi = {
 // 拾秘：三态（state 0/1/2 = ①小于②等于③大于），蓝高亮当前态
 lib.dynamicTranslate.chashui_shimi = function (player) {
 	const blue = (t) => `<span class="bluetext">${t}</span>`;
-	const s = player?.storage?.chashui_shimi || 0;
+	const s = (player?.storage?.chashui_shimi || 0) % 3;
 	const clauses = ["①小于", "②等于", "③大于"];
 	const line = clauses.map((c, i) => (i === s ? blue(c) : c)).join("");
 	return "限定技，转换技，你可以将一张牌当任意一张基本牌或普通锦囊牌使用，且你以此法使用的牌在初始牌堆中的数量须" + line + "转化后的牌。";
@@ -11844,7 +11979,7 @@ const chashui_yishang = {
 		}
 		const res = await trigger.player
 			.chooseBool("移赏：是否防止本次回复？", "若防止，本局游戏下一张被使用的【桃】无效且你获得之")
-			.set("ai", () => 1)
+			.set("ai", () => (trigger.player.hp <= 1 ? 0 : 1))
 			.forResult();
 		if (!res.bool) {
 			event.result = { bool: false };
@@ -12267,6 +12402,943 @@ const chashui_guibian_damage = {
 	},
 };
 
+// ==================== 茶水贤设·合集 专属 5 名（SP.TEA006-010，无 Lua 原型，权威源 = 实体卡转录 app/荒海拾录-茶水贤设-缺失11将.txt §三「合集专属」）====================
+// 机制词 → 依据：拼点（拼点类技能写法.md）、伤害管线（伤害与体力类技能写法.md）、强制视为（强制视为类技能写法.md +
+// 印牌类技能标准.md §9）、额外目标/结算顺序（多目标与轮流结算类技能写法.md + 坑-清单 row 40/90）、不可被抵消（必中与禁响类
+// 技能写法.md）、濒死脱离/回复上限（伤害与体力类 F1/F5）、额外回合（阶段与回合类 F3）、授技（技能挂载与全局类 F5/F6）、
+// 每回合限一次的取消口径（次数与限制类 F1：引擎只在 useCard/useSkill 计数，cost 里取消不计 → 毁誉手写 storage）。
+// 惯例补全（交付报告同步说明）：①「全场最少」= isMinHandcard(true)（唯一最少，diy.js:1608-1670 译名表口径）；
+// ②权阶「你与伤害来源各摸一张」同一人只执行一次；③无来源伤害不触发权阶；④侍恩目标弃牌按可行上限（不足 N 张全弃）；
+// ⑤通议「对对方使用」为锁定目标直调 useCard（桃/酒本不能指定他人，距离按锁定语义不查）；⑥泣血多名晋角色由你选择其一。
+
+/** 权阶标记的载体技能（charlotte 隐藏，mark 由 addSkill/removeSkill 转移） */
+const chashui_quanjie_mark = {
+	charlotte: true,
+	mark: true,
+	marktext: "权",
+	intro: {
+		name: "权阶",
+		content: `有此标记的角色受到伤害时，将标记转移至伤害来源。`,
+	},
+};
+
+/** 权阶：转移 + 双摸。挂 damage 裸名（changeHp 之后、濒死检查之前，content.js:11282）——先于死亡清 mark。 */
+const chashui_quanjie = {
+	audio: 2,
+	forced: true,
+	charlotte: true,
+	init(player, skill) {
+		// 游戏开始时获得「权阶」标记（init 在 addSkillTrigger 里跑，早于 markSkill）
+		player.addSkill("chashui_quanjie_mark");
+	},
+	trigger: { global: "damage" },
+	filter(event, player) {
+		// 无来源伤害不转移（惯例补全③）
+		if (!event.source || !event.source.isIn()) return false;
+		return event.player && event.player.hasSkill("chashui_quanjie_mark");
+	},
+	async content(event, trigger, player) {
+		const holder = trigger.player;
+		const source = trigger.source;
+		if (holder != source) {
+			holder.removeSkill("chashui_quanjie_mark");
+			source.addSkill("chashui_quanjie_mark");
+		}
+		// 你与伤害来源各摸一张（同一人只执行一次，惯例补全②）
+		const drawers = [player, source].unique();
+		for (const p of drawers) {
+			if (p.isIn()) await p.draw();
+		}
+	},
+};
+
+/** 纯质的两个判定口径，挂 lib 供 mod（mod 是引擎直调，不经 StepCompiler，但统一挂 lib 便于复用） */
+lib.chashuiChunzhiBlocked = function (card, player) {
+	// 出牌阶段 + 本回合没有角色回复过体力（口径：record 子技记 game.phaseNumber）
+	if (player != _status.currentPhase) return false;
+	if (player.storage.chashui_chunzhi_r === game.phaseNumber) return false;
+	// 当前窗口须在出牌阶段内（含出牌阶段中的濒死窗；判定/弃牌阶段不受限）
+	if (_status.event?.getParent?.("phaseUse")?.name != "phaseUse") return false;
+	// 伤害类锦囊：type2 为 trick（含延时）且带 damage 标签
+	return get.type2(card) == "trick" && get.tag(card, "damage");
+};
+/** 纯质的转化目标候选：非伤害普通锦囊 +【桃】——inpileVCardList 元组（祈征式，dialog 用 "vcard" 渲染） */
+lib.chashuiChunzhiCand = function () {
+	return get.inpileVCardList((info) => info[2] == "tao" || (info[0] == "trick" && !get.tag(get.autoViewAs({ name: info[2], isCard: true }, []), "damage")));
+};
+
+const chashui_chunzhi_recover = {
+	// 高频监听记录子技能：三件套（坑-清单 row 69 ④）
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { global: "recoverAfter" },
+	filter(event) {
+		return event.num > 0; // 实际回复量 > 0（截断为 0 的回复不算“回复过”）
+	},
+	async content(event, trigger, player) {
+		player.storage.chashui_chunzhi_r = game.phaseNumber;
+	},
+};
+
+const chashui_chunzhi_lose = {
+	audio: "chashui_chunzhi",
+	forced: true,
+	trigger: { global: ["loseAfter", "loseAsyncAfter"] },
+	filter(event, player) {
+		// 家族里只放行两类：直接 lose（直读 event.hs，坑-清单 R13）与 loseAsync 批量（lose_list 近似）
+		if (event.name == "lose") {
+			if (!(event.hs && event.hs.length > 0)) return false;
+			const p = event.player;
+			return p != player && p.isIn() && p.countCards("h") == 0;
+		}
+		if (event.name == "loseAsync" && Array.isArray(event.lose_list)) {
+			return event.lose_list.some(
+				(entry) => entry[0] && entry[0] != player && entry[0].isIn() && entry[0].countCards("h") == 0 && entry[1] && entry[1].length > 0,
+			);
+		}
+		return false;
+	},
+	async content(event, trigger, player) {
+		let emptied = [];
+		if (trigger.name == "lose") {
+			emptied = [trigger.player];
+		} else {
+			emptied = (trigger.lose_list || []).filter((entry) => entry[0] && entry[0] != player && entry[0].isIn() && entry[0].countCards("h") == 0).map((entry) => entry[0]);
+		}
+		if (!emptied.length) return;
+		await player.draw(2 * emptied.length);
+		for (const t of emptied) {
+			if (!t.isIn() || t.hasSkill("chashui_roumi")) continue; // 已拥有「肉糜」不能再获得
+			t.addSkill("chashui_roumi");
+			game.log(t, "获得了〖肉糜〗");
+		}
+	},
+};
+
+const chashui_chunzhi = {
+	audio: 2,
+	locked: true,
+	group: ["chashui_chunzhi_lose", "chashui_chunzhi_recover"],
+	onremove(player) {
+		delete player.storage.chashui_chunzhi_r;
+	},
+	// 双封锁原牌名（强制视为类 §二：cardEnabled + cardSavable 缺一不可）
+	mod: {
+		cardEnabled(card, player) {
+			if (lib.chashuiChunzhiBlocked(card, player)) return false;
+		},
+		cardSavable(card, player) {
+			if (lib.chashuiChunzhiBlocked(card, player)) return false;
+		},
+	},
+	enable: ["chooseToUse"],
+	filterCard(card, player) {
+		return lib.chashuiChunzhiBlocked(card, player); // 素材 = 被封锁的伤害类锦囊（祈征式，强制视为 §3.1）
+	},
+	position: "hs",
+	selectCard: 1,
+	hiddenCard(player, name) {
+		// 转化目标名收窄（印牌 F2）：濒死/响应窗预检只放行候选
+		if (player.storage.chashui_chunzhi_r === game.phaseNumber || player != _status.currentPhase) return false;
+		return lib.chashuiChunzhiCand().some((info) => info[2] == name);
+	},
+	onChooseToUse(event) {
+		if (event.chashui_chunzhi_cand || !event.player) return;
+		const player = event.player;
+		if (player != _status.currentPhase || player.storage.chashui_chunzhi_r === game.phaseNumber) return;
+		event.set("chashui_chunzhi_cand", lib.chashuiChunzhiCand());
+	},
+	filter(event, player) {
+		if (event.skill == "chashui_chunzhi" || event._skill == "chashui_chunzhi") return true; // 首行放行（印牌 F4）
+		const cand = event.chashui_chunzhi_cand;
+		if (!cand || !cand.length) return false;
+		if (!player.countCards("hs", (card) => lib.chashuiChunzhiBlocked(card, player))) return false;
+		// 探窗：候选名至少一个被当前窗口需要（印牌 F4 ①）——cand 是 inpileVCardList 元组
+		//（[type, "", name, nature]），牌名取 info[2]、属性取 info[3]（勿把整个元组当 name）
+		return cand.some((info) => event.filterCard(get.autoViewAs({ name: info[2], nature: info[3], isCard: true }, []), player, event));
+	},
+		chooseButton: {
+			dialog(event) {
+				return ui.create.dialog("纯质：将伤害类锦囊当以下牌使用", [event.chashui_chunzhi_cand, "vcard"]);
+			},
+			filter(button, player) {
+				// 按当前窗口径判候选可用性：满血时【桃】无合法目标（filterTarget hp<maxHp）被排除，
+				// 濒死窗（type dying）走 cardSavable 恒真；勿写恒 true（否则满血时【桃】可白选白耗）
+				const evt = get.event().getParent();
+				return evt.filterCard(get.autoViewAs({ name: button.link[2], nature: button.link[3], isCard: true }, []), player, evt);
+			},
+			check(button) {
+				// button.link 是 inpileVCardList 元组，牌名取 link[2]、属性取 link[3]（火宴同款）
+				return get.player().getUseValue(new lib.element.VCard({ name: button.link[2], nature: button.link[3], isCard: true }), null, true);
+			},
+		backup(links) {
+			return {
+				viewAs: { name: links[0][2], isCard: true },
+				filterCard(card, player) {
+					return lib.chashuiChunzhiBlocked(card, player);
+				},
+				selectCard: 1,
+			};
+		},
+		prompt(links, player) {
+			return `纯质：将一张伤害类锦囊当【${get.translation(links[0][2])}】使用`;
+		},
+	},
+	ai: {
+		order: 5,
+		save: true,
+		skillTagFilter(player2, tag, arg) {
+			// save 的 arg 是濒死者（印牌 §4）：濒死窗的 filterTarget 特判 target==dying（绕过桃默认
+			// 只能自用）→ 印出的【桃】对任何濒死者可用，不收窄为「自己」（2026-11-22 用户指正）
+			if (tag == "save" && !arg) return false;
+			return player2 == _status.currentPhase && player2.storage.chashui_chunzhi_r !== game.phaseNumber;
+		},
+	},
+};
+
+const chashui_roumi_lose = {
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { player: "useCardAfter" },
+	filter(event) {
+		return event.skill == "chashui_roumi";
+	},
+	async content(event, trigger, player) {
+		player.removeSkill("chashui_roumi"); // 然后你失去此技能
+	},
+};
+
+const chashui_roumi = {
+	audio: 2,
+	enable: "phaseUse",
+	filter(event, player) {
+		return player.countCards("h") > 0;
+	},
+	filterCard: true,
+	position: "h",
+	viewAs: { name: "wuzhong", isCard: true },
+	group: ["chashui_roumi_lose"],
+	ai: {
+		order: 8,
+	},
+};
+
+/** 绢惑的 gaintag 三路判定（印牌类 §9.5：实体 hasGaintag / vcard storage / 底牌） */
+/** 绢惑打标（判定与视觉分离，2026-11-22）：
+ *  storage.chashui_juanhuo = 永久判定标记（useCard 结算中 gaintag 已被 remove 监听删除，
+ *  直击判定不能依赖 gaintag——lose 在 useCard 触发点之前，content.js:9258）；
+ *  gaintag = 仅牌面显示（离开手牌被 remove 监听删除） */
+lib.chashuiJuanhuoMark = function (cards) {
+	for (const card of cards) {
+		card.storage = card.storage || {};
+		card.storage.chashui_juanhuo = true;
+		if (card.addGaintag && !card.hasGaintag("eternal_chashui_juanhuo")) card.addGaintag("eternal_chashui_juanhuo");
+	}
+};
+
+/** 绢惑的判定（storage 永久标记；gaintag 会被 remove 监听删除，不可作为判定依据；
+ *  印牌技把 tag 牌当其它牌使用时 event.card 为 vcard，查底牌 cards 的 storage） */
+lib.chashuiJuanhuoCard = function (card) {
+	if (!card) return false;
+	if (card.storage && card.storage.chashui_juanhuo) return true;
+	return Array.isArray(card.cards) && card.cards.some((sub) => sub.storage && sub.storage.chashui_juanhuo);
+};
+
+/** 绢惑 tag 的离手提取（用户 2026-11-22 拍板：tag 牌只要离开手牌区就失效——直接 lose 直读 event.hs、
+ *  loseAsync 取 getl 聚合的 hs（memory 240：包装事件 After 的 getl 可靠），filter/content 共用本函数 */
+lib.chashuiJuanhuoHandLost = function (event) {
+	let cards = [];
+	if (event.name == "loseAsync") {
+		const getl = event.getl || {};
+		for (const pid in getl) {
+			(getl[pid].hs || []).forEach((card) => cards.push(card));
+		}
+	} else if (Array.isArray(event.hs)) {
+		cards = event.hs.slice();
+	}
+	return cards.filter((card) => card && card.hasGaintag && card.hasGaintag("eternal_chashui_juanhuo"));
+};
+
+const chashui_juanhuo_remove = {
+	// 「tag 离开手牌即失效」：任何路径（使用/打出/弃置/被获得/装备/交给他人）导致 tag 牌离开手牌区
+	// 都在此删 gaintag——吴质死亡后本监听失效，eff 的「使用者∈pair」判定兜底该场景。
+	// ⚠️ 必须用 card.removeGaintag（card.js:239，带牌面 DOM 重渲染）——裸删 card.gaintag 数组只动
+	// 数据不动显示，弃牌堆/第三人手里的牌面标记残留（2026-11-22 实测）。
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { global: ["loseAfter", "loseAsyncAfter"] },
+	filter(event) {
+		return lib.chashuiJuanhuoHandLost(event).length > 0;
+	},
+	async content(event, trigger, player) {
+		for (const card of lib.chashuiJuanhuoHandLost(trigger)) {
+			card.removeGaintag("eternal_chashui_juanhuo");
+		}
+	},
+};
+
+const chashui_juanhuo_eff = {
+	// 「你与其使用以此法获得的牌不可被抵消」＝封两类响应，缺一不可：
+	//  ① directHit：拦目标响应（闪等，diy.js:624 口径）；
+	//  ② nowuxie：拦无懈——_wuxie 询问的 filter 只查 nowuxie/wuxieable，**不查 directHit**
+	//     （card/standard.js 无懈询问 filter 的 event.getParent().nowuxie），只 directHit 时
+	//     锦囊仍可被无懈响应（2026-11-22 实测「红牌使用时能被响应」根因之二）。
+	// tag 存续=「离开手牌即删」（chashui_juanhuo_remove 监听）+「使用者 ∈ {吴质, 其}」（pair 判定兜底）。
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { global: "useCard" },
+	filter(event, player) {
+		if (!lib.chashuiJuanhuoCard(event.card) || !event.targets || event.targets.length <= 0) return false;
+		const pairs = player.storage.chashui_juanhuo_pairs || [];
+		return pairs.some((pair) => pair.owner == event.player || pair.target == event.player);
+	},
+	async content(event, trigger, player) {
+		trigger.directHit.addArray(trigger.targets);
+		trigger.nowuxie = true;
+	},
+};
+
+const chashui_juanhuo = {
+	audio: 2,
+	trigger: { player: "damageBegin4" },
+	filter(event, player) {
+		return event.source && event.source != player && event.source.isIn() && player.countCards("h") > 0;
+	},
+	async cost(event, trigger, player) {
+		event.result = await player.chooseBool(get.prompt("chashui_juanhuo"), `令${get.translation(trigger.source)}弃置你的一张手牌`).forResult();
+	},
+	async content(event, trigger, player) {
+		const source = trigger.source;
+		// 来源选并弃置吴质一张手牌（摸弃给牌类 F3：牌主执行归因在 discardPlayerCard 内容里）
+		const result = await source
+			.discardPlayerCard(player, "h", true, `绢惑：请弃置${get.translation(player)}的一张手牌`)
+			.set("ai", (button) => {
+				const me = get.player();
+				return get.attitude(me, get.event().target || get.event().getParent().player) > 0 ? -get.value(button.link) : get.value(button.link) * 2;
+			})
+			.forResult();
+		const card = result && result.cards && result.cards[0];
+		if (!card || get.color(card, player) != "red") return;
+		// 红色：弃置其两张手牌 或 令此伤害-1（伤害与体力类 F2：Begin 窗改 num，num→0 由 filterStop 路由 damageZero）
+		const choice = await player
+			.chooseControl(["弃置其两张牌", "令此伤害-1"])
+			.set("prompt", `绢惑：弃置${get.translation(source)}的两张手牌，或令此伤害-1`)
+			.set("ai", () => {
+				if (trigger.num <= 1) return "弃置其两张牌"; // 减到 0 才有意义；async content 闭包完整（R26）
+				return source.countCards("h") >= 2 ? "弃置其两张牌" : "令此伤害-1";
+			})
+			.forResult();
+		if (choice && choice.control == "弃置其两张牌") {
+			if (source.countCards("h") > 0) {
+				// 不足两张时弃其全部（惯例补全④）
+				await player.discardPlayerCard(source, "h", [1, 2], true, "绢惑：请弃置其两张手牌");
+			}
+		} else {
+			trigger.num = Math.max(0, trigger.num - 1);
+		}
+	},
+	group: ["chashui_juanhuo_eff", "chashui_juanhuo_pre", "chashui_juanhuo_remove"],
+};
+
+const chashui_juanhuo_pre = {
+	// 准备阶段分支
+	audio: "chashui_juanhuo",
+	trigger: { player: "phaseZhunbeiBegin" },
+	filter(event, player) {
+		return player.countCards("h", (card) => get.color(card, player) == "black") > 0;
+	},
+	async cost(event, trigger, player) {
+		event.result = await player.chooseBool(get.prompt("chashui_juanhuo"), "交给一名其他角色任意张黑色牌并令其摸等量张牌，其可以交给你任意张红色牌").forResult();
+	},
+	async content(event, trigger, player) {
+		const result = await player
+			.chooseCard("h", true, [1, player.countCards("h", (card) => get.color(card, player) == "black")], "绢惑：交给一名其他角色任意张黑色牌", (card) => get.color(card, player) == "black")
+			.set("ai", (card) => 4 - get.value(card))
+			.forResult();
+		const cards = result.cards;
+		if (!cards || !cards.length) return;
+		const targetRes = await player
+			.chooseTarget(`绢惑：选择获得这些牌的角色`, (card2, player2, target) => target != player2)
+			.set("ai", (target) => get.attitude(get.event().player, target))
+			.forResult();
+		const target = targetRes && targetRes.targets && targetRes.targets[0];
+		if (!target) return;
+		// 记录本组「吴质—其」配对：eff 的不可抵消只对这两人使用 tag 牌生效
+		//（牌离开两人区域后再被使用，使用者不在任何 pair 里 → 失效；回到两人手里则恢复）
+		player.storage.chashui_juanhuo_pairs = (player.storage.chashui_juanhuo_pairs || []).concat([{ owner: player, target: target }]);
+		await player.give(cards, target, true);
+		lib.chashuiJuanhuoMark(cards); // 交给的黑牌打标（gaintag 显示 + storage 判定标记）
+		const drawNext = target.draw(cards.length);
+		await drawNext;
+		const drawn = (drawNext.result && drawNext.result.cards) || []; // draw 的牌在 result.cards（坑-清单 R14）
+		lib.chashuiJuanhuoMark(drawn); // 以此法获得的牌全部打标
+		// 其可以交给你任意张红色牌（可选，可不交）
+		const redCount = target.countCards("h", (c) => get.color(c, target) == "red");
+		if (redCount > 0) {
+			const back = await target
+				.chooseCard("h", [1, redCount], `绢惑：交给${get.translation(player)}任意张红色牌`, (c) => get.color(c, target) == "red")
+				.set("ai", (c) => -get.value(c))
+				.forResult();
+			if (back && back.cards && back.cards.length) {
+				await target.give(back.cards, player, true);
+				// 交回的红牌也是吴质「以此法获得的牌」→ 同样打标（storage 判定 + gaintag 显示；
+				// give 内部的前置 lose 已触发 remove 监听删了 gaintag，此处统一重打）
+				lib.chashuiJuanhuoMark(back.cards);
+			}
+		}
+	},
+};
+
+const chashui_puwei = {
+	audio: 2,
+	trigger: { global: "phaseEnd" },
+	filter(event, player) {
+		if (player.hasHistory("damage")) return false; // 你本回合未受到过伤害（getHistory 恒为本回合口径，坑-清单 row 23）
+		const target = event.player;
+		// 「其本回合使用的牌均未被抵消」＝每张牌的目标**全部实际生效**（青罡剑 qinggang2 同款口径，
+		// standard.js:3470）：
+		//  useCard 结算时 effectedCount 只在目标子事件**实际生效**时 +1（content.js:9449）——
+		//  杀被【闪】（shaMiss 不走 neutralize）、锦囊被【无懈】（多目标只 neutralize 对应目标的
+		//  结算子事件，useCard 本体不设 _neutralized）都会留下 effectedCount < 目标数的差值。
+		//  旧判 _neutralized/respond 反查分别漏这两条路径（用户实测），已废。
+		// 空集（没使用过牌）视为满足（惯例补全）。
+		const used = target.getHistory("useCard");
+		if (
+			used.some((evt) => {
+				if (typeof evt.effectedCount != "number") return false;
+				const need = evt.targets?.length || evt.effectCount || 1;
+				return evt.effectedCount < need;
+			})
+		) {
+			return false;
+		}
+		return player.countCards("h") < player.maxHp;
+	},
+	async cost(event, trigger, player) {
+		event.result = await player.chooseBool(get.prompt("chashui_puwei"), "进行一次判定：若结果为黑色，你将手牌摸至体力上限").forResult();
+	},
+	async content(event, trigger, player) {
+		const result = await player.judge((judgeCard) => (get.color(judgeCard) == "black" ? 1 : -1)).forResult(); // 判定类 F5 条件函数
+		if (result && result.judge > 0) {
+			const num = player.maxHp - player.countCards("h");
+			if (num > 0) await player.draw(num);
+		}
+	},
+};
+
+// ⚠️ 调试探针（定位后连同下方日志一并删除）：与识政同时机、无 filter、只打印——
+// probe 打印而 filter 不打印 ⇒ 识政没进派发列表（hook/挂载层）；probe 都不打印 ⇒ phaseJieshuBegin 根本没派发。
+const chashui_shizheng_probe = {
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { global: "phaseJieshuBegin" },
+	async content(event, trigger, player) {
+		console.log("[识政-probe] phaseJieshuBegin 派发已到达（李福在列），宿主player=" + (trigger.player ? trigger.player.name : String(trigger.player)));
+	},
+};
+
+const chashui_shizheng = {
+	audio: 2,
+	group: ["chashui_shizheng_probe"],
+	trigger: { global: "phaseJieshuBegin" },
+	filter(event, player) {
+		const target = event.player;
+		// 「一名角色」含技能拥有者自己（描述无「其他」二字；首版误加 self 排除导致自己回合永不触发——2026-11-22 用户指正）
+		if (!target || !target.isIn()) {
+			console.log("[识政-filter] false：回合角色不在场"); // ⚠️ 调试日志（确认修复后整段移除）
+			return false;
+		}
+		const usedBasic = target.getHistory("useCard", (evt) => get.type(evt.card) == "basic").length > 0;
+		const usedTrick = target.getHistory("useCard", (evt) => get.type2(evt.card) == "trick").length > 0;
+		console.log("[识政-filter] 进入 | 观察者=" + (player ? player.name : String(player)) + " | 回合角色=" + target.name + " | usedBasic=" + usedBasic + " usedTrick=" + usedTrick); // ⚠️ 调试日志
+		if (usedBasic && usedTrick) {
+			console.log("[识政-filter] false：两类都用过");
+			return false;
+		}
+		const result = player.countCards("h") > 0;
+		console.log("[识政-filter] 结果=" + result + "（李福手牌=" + player.countCards("h") + "）");
+		return result;
+	},
+	async cost(event, trigger, player) {
+		console.log("[识政-cost] 进入询问"); // ⚠️ 调试日志
+		const num = Math.min(5, player.countCards("h"));
+		event.result = await player.chooseBool(get.prompt("chashui_shizheng"), `观看牌堆顶${num}张牌，你可令其使用其中一张基本牌/锦囊牌`).forResult();
+	},
+	async content(event, trigger, player) {
+		const target = trigger.player;
+		// 分型口径（与 filter 同源，用户 2026-11-22 拍板）：没用过基本→基本可选；没用过锦囊→锦囊可选
+		const usedBasic = target.getHistory("useCard", (evt) => get.type(evt.card) == "basic").length > 0;
+		const usedTrick = target.getHistory("useCard", (evt) => get.type2(evt.card) == "trick").length > 0;
+		const allow = (card) => (!usedBasic && get.type(card) == "basic") || (!usedTrick && get.type2(card) == "trick");
+		const usable = (card) => allow(card) && target.hasUseTarget(card);
+		const num = Math.min(5, player.countCards("h"));
+		const cards = get.cards(num);
+		if (!cards.length) return;
+		await player.viewCards("识政", cards); // 观看全部 X 张，不预先过滤
+		const result = await player
+			.chooseButton(["识政：令其使用其中一张" + (usedBasic ? "锦囊牌" : usedTrick ? "基本牌" : "基本牌/锦囊牌"), [cards]])
+			.set("filterButton", (button) => usable(button.link)) // 分型外/无法使用的牌可见但不可点（filterButton=chooseButton 按钮过滤字段）
+			.set("ai", (button) => (usable(button.link) ? get.value(button.link) + 1 : -1))
+			.forResult();
+		const card = result && result.links && result.links[0];
+		const rest = cards.filter((c) => c != card);
+		if (rest.length) await game.cardsGotoPile(rest.slice().reverse(), "insert"); // 取消时 rest=全部，原序放回（content.js:2694 倒序保序）
+		if (!card) return; // 「你可令其使用」：取消 = 只观看
+		await game.cardsGotoOrdering(card); // 进处理区（有容器，使用流程可消耗；摸弃给牌类 F1）
+		await target.chooseUseTarget(card, true); // 令其使用（使用一张牌类 §一：目标按牌规则，不替对方选）
+	},
+};
+
+/** 继问标记（挂在被交牌的目标身上）：显示已记录花色；手牌全场最少时「问」字变红（chashuiPiaoboPaint 同款 DOM 直刷） */
+const chashui_jiwen_mark = {
+	charlotte: true,
+	mark: true,
+	marktext: "问",
+	onremove(player) {
+		delete player.storage.chashui_jiwen_mark;
+	},
+	intro: {
+		name: "继问",
+		markcount(storage) {
+			return storage && storage.length ? storage.length : 0;
+		},
+		content(storage, player) {
+			if (!storage || !storage.length) return "尚未记录花色";
+			const map = { heart: "♥", diamond: "♦", spade: "♠", club: "♣" };
+			const str = storage
+				.map((s) => (s == "heart" || s == "diamond" ? `<span style="color:#ff0000">${map[s] || s}</span>` : map[s] || s))
+				.join(" ");
+			const warn = player && player.isMinHandcard(true) ? "<br>当前手牌全场最少：其使用这些花色的牌时，摸三张牌并失去1点体力" : "";
+			return "记录花色：" + str + warn;
+		},
+	},
+};
+
+/** 把目标头上的「问」字按“手牌是否全场最少”刷成红/默认（chashuiPiaoboPaint 同款：marks 节点直改 .background.skillmark） */
+const chashuiJiwenPaint = (target) => {
+	const node = target && target.marks && target.marks.chashui_jiwen_mark;
+	if (!node) return;
+	const el = node.querySelector(".background.skillmark") || node.querySelector(".background");
+	if (!el) return;
+	el.innerHTML = "问";
+	el.style.color = target.isIn() && target.isMinHandcard(true) ? "#ff0000" : "";
+};
+lib.chashuiJiwenPaint = chashuiJiwenPaint;
+
+const chashui_jiwen_watch = {
+	// 手牌变动即重刷目标标记的红字状态（高频监听三件套，坑-清单 row 69 ④）
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { global: ["gainAfter", "loseAfter", "loseAsyncAfter", "discardAfter", "equipAfter", "addJudgeAfter", "addToExpansionAfter"] },
+	filter() {
+		return game.hasPlayer((current) => current.hasSkill("chashui_jiwen_mark"));
+	},
+	async content(event, trigger, player) {
+		game.countPlayer((current) => {
+			if (current.hasSkill("chashui_jiwen_mark")) lib.chashuiJiwenPaint(current);
+		});
+	},
+};
+
+const chashui_jiwen_die = {
+	// 「直到其死亡」：目标死亡时摘标记（onremove 自动清 storage）→ 禁用解除
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { global: "dieAfter" },
+	filter(event, player) {
+		return event.player.hasSkill("chashui_jiwen_mark");
+	},
+	async content(event, trigger, player) {
+		trigger.player.removeSkill("chashui_jiwen_mark");
+	},
+};
+
+const chashui_jiwen_use = {
+	audio: "chashui_jiwen",
+	forced: true,
+	trigger: { global: "useCard" },
+	filter(event, player) {
+		const target = event.player;
+		if (!target || target == player || !target.isIn()) return false;
+		const suits = target.storage.chashui_jiwen_mark; // 与标记展示同源（AGENTS.md §6）
+		if (!suits || !suits.length) return false;
+		// 其于（自己）回合内使用同花色牌（惯例补全：「其于回合内」= 其回合内）
+		if (_status.currentPhase != target) return false;
+		return suits.includes(get.suit(event.card, target));
+	},
+	async content(event, trigger, player) {
+		const target = trigger.player;
+		// 唯一最少互斥：isMinHandcard(true) = 全场最少（diy.js:1608-1670 译名表口径，惯例补全①）
+		if (player.isMinHandcard(true)) {
+			await player.draw(1);
+		} else if (target.isMinHandcard(true)) {
+			await target.draw(3);
+			await target.loseHp();
+		}
+	},
+};
+
+const chashui_jiwen = {
+	audio: 2,
+	trigger: { global: "dyingAfter" },
+	filter(event, player) {
+		const target = event.player;
+		if (target == player || !target.isIn()) return false; // 脱离濒死 = 还活着（collab.js:7756 dyingAfter 全局口径）
+		if (player.countCards("h") <= 0) return false;
+		return !target.hasSkill("chashui_jiwen_mark"); // 「直到其死亡」：有标记 = 禁用中（死亡时 dieAfter 摘标记解除）
+	},
+	async cost(event, trigger, player) {
+		event.result = await player.chooseBool(get.prompt("chashui_jiwen"), `交给${get.translation(trigger.player)}任意张不同花色的手牌，直到其死亡你不能对其发动此效果`).forResult();
+	},
+	async content(event, trigger, player) {
+		const target = trigger.player;
+		const result = await player
+			.chooseCard("h", true, [1, 4], `继问：交给${get.translation(target)}任意张不同花色的手牌`, (card) => {
+				const sel = ui.selected.cards || [];
+				return !sel.some((c) => get.suit(c) == get.suit(card));
+			})
+			.set("complexCard", true) // 互异花色必须关缓存（选择环节 §十一）
+			.set("ai", (card) => 5 - get.value(card, target))
+			.forResult();
+		const cards = result && result.cards;
+		if (!cards || !cards.length) return;
+		await player.give(cards, target, true);
+		if (!target.hasSkill("chashui_jiwen_mark")) {
+			target.addSkill("chashui_jiwen_mark");
+			target.storage.chashui_jiwen_mark = [];
+		}
+		const suits = target.storage.chashui_jiwen_mark;
+		for (const c of cards) {
+			const s = get.suit(c);
+			if (!suits.includes(s)) suits.push(s);
+		}
+		lib.chashuiJiwenPaint(target); // 初次着色（红/默认按当前手牌状态）
+	},
+	group: ["chashui_jiwen_use", "chashui_jiwen_die", "chashui_jiwen_watch"],
+	onremove(player) {
+		// 李福失去继问：目标头上的标记一并摘除（效果已随技能消失）
+		game.countPlayer((current) => {
+			if (current.hasSkill("chashui_jiwen_mark")) current.removeSkill("chashui_jiwen_mark");
+		});
+	},
+};
+
+const chashui_tongyi = {
+	audio: 2,
+	enable: "phaseUse",
+	usable: 1,
+	filterTarget(card, player, target) {
+		return target != player && player.canCompare(target);
+	},
+	async content(event, trigger, player) {
+		const target = event.target;
+		const result = await player.chooseToCompare(target).forResult(); // 拼点类骨架 A
+		if (!result || result.cancelled) return;
+		const win = result.bool === true; // 平局算「没赢」
+		const shape = (card) => {
+			const red = get.color(card, player) == "red";
+			if (win) return red ? { name: "tao", isCard: true } : { name: "jiu", isCard: true };
+			return red ? { name: "sha", nature: "fire", isCard: true } : { name: "sha", nature: "thunder", isCard: true };
+		};
+		// 双方依次对对方使用各自的拼点牌（从郑泉开始；拼点牌已进弃牌堆 → 纯虚拟印牌）
+		for (const current of [player, target]) {
+			if (!current.isIn()) continue;
+			const enemy = current == player ? target : player;
+			if (!enemy.isIn()) continue;
+			const myCard = current == player ? result.player : result.target;
+			if (!myCard) continue;
+			const info = shape(myCard);
+			const vcard = get.autoViewAs(info, []);
+			await current.useCard(vcard, [], [enemy], "chashui_tongyi"); // 锁定目标直调（惯例补全⑤：桃/酒本不能指定他人，距离按锁定语义不查——印牌类 §5 路径表）
+		}
+	},
+	ai: {
+		order: 6,
+		result: {
+			target(player2, target2) {
+				return -get.attitude(player2, target2) - 1;
+			},
+		},
+	},
+};
+
+const chashui_shien = {
+	audio: 2,
+	trigger: { global: "compare" },
+	filter(event, player) {
+		if (event.name != "chooseToCompare") return false;
+		if (event.player != player && event.target != player) return false; // 参与方（拼点类 F2 槽位）
+		const myCard = event.player == player ? event.card1 : event.card2;
+		return !!myCard;
+	},
+	async cost(event, trigger, player) {
+		event.result = await player.chooseBool(get.prompt("chashui_shien"), "令一名角色弃置任意张与此牌花色相同的牌并摸等量张牌，然后此牌增加等量的点数（至多为K）").forResult();
+	},
+	async content(event, trigger, player) {
+		const myCard = trigger.player == player ? trigger.card1 : trigger.card2;
+		const suit = get.suit(myCard, player);
+		const targetRes = await player
+			.chooseTarget(`侍恩：令一名角色弃置任意张${get.translation(suit)}花色的牌并摸等量张牌`, (card2, player2, target) => target.countCards("he", (c) => get.suit(c, target) == suit) > 0)
+			.set("ai", (target) => get.attitude(get.event().player, target) + target.countCards("he", (c) => get.suit(c, target) == suit))
+			.forResult();
+		const t = targetRes && targetRes.targets && targetRes.targets[0];
+		if (!t) return;
+		const maxN = t.countCards("he", (c) => get.suit(c, t) == suit);
+		const res2 = await t
+			.chooseToDiscard("he", true, [1, maxN], `侍恩：请弃置任意张${get.translation(suit)}花色的牌（不足则全弃）`, (c) => get.suit(c, t) == suit)
+			.set("ai", (card) => -get.value(card, t))
+			.forResult();
+		const n = res2 && res2.cards ? res2.cards.length : 0;
+		if (!n) return;
+		await t.draw(n);
+		// 此牌增加等量点数（至多为 K=13；拼点类 F2/F3：compare 时机改 num1/num2，先于 compareFixing 胜负判定）
+		if (trigger.player == player) {
+			trigger.num1 = Math.min(13, (trigger.num1 || 0) + n);
+		} else {
+			trigger.num2 = Math.min(13, (trigger.num2 || 0) + n);
+		}
+		game.log(myCard, "的点数增加了", n);
+	},
+};
+
+const chashui_xiumu = {
+	audio: 2,
+	locked: true,
+	forced: true,
+	mod: {
+		// 【桃】的使用目标无视已受伤限制：playerEnabled=使用者视角（印牌 §9.3），回合内判法照 key.js:11105
+		playerEnabled(card, player, target) {
+			if (get.name(card) != "tao") return;
+			if (player != _status.currentPhase) return;
+			if (target == player) return true; // 只放行自目标：短路基 true 会绕过牌自身 filterTarget 的 isDamaged
+		},
+	},
+	trigger: { global: "useCardAfter" },
+	filter(event, player) {
+		if (_status.currentPhase != player) return false; // 你的回合内
+		if (!event.targets || event.targets.length !== 1) return false; // 目标唯一
+		const t = event.targets[0];
+		if (!t || !t.isIn()) return false;
+		if (get.type(event.card) != "basic") return false; // 基本牌
+		return !t.isDamaged(); // 目标角色未受伤
+	},
+	async content(event, trigger, player) {
+		const t = trigger.targets[0];
+		await player.draw();
+		await t.draw();
+	},
+};
+
+const chashui_guoji_eff = {
+	// 「未对你生效且牌堆未洗牌 → 原目标无法抵消」/「对你生效且牌堆洗过牌 → 此牌对其无效」
+	// 评估点 = 原目标的 useCardToBefore（崔烈段 targets[0] 已结算完；藤甲 tengjia1 cancel 口径）
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { global: "useCardToBefore" },
+	filter(event, player) {
+		const uc = event.getParent("useCard");
+		const flag = uc && uc.chashui_guoji;
+		if (!flag || flag.applied) return false;
+		return event.target == flag.victim && event.target.isIn();
+	},
+	async content(event, trigger, player) {
+		const uc = trigger.getParent("useCard");
+		const flag = uc.chashui_guoji;
+		flag.applied = true;
+		// 「对你生效」= 崔烈在此牌结算中受到伤害或被获得牌（事件归因：getParent("useCard")===uc 身份比较，坑-清单 row 28 安全写法）
+		const worked =
+			flag.cui.hasHistory("damage", (evt) => evt.getParent("useCard") === uc) ||
+			flag.cui.hasHistory("lose", (evt) => evt.type == "gain" && evt.getParent("useCard") === uc);
+		const washed = game.shuffleNumber > flag.wash; // 牌堆洗过牌（game.shuffleNumber 在 washCard 里自增，game/index.js:614）
+		if (!worked && !washed) {
+			if (!Array.isArray(uc.directHit)) uc.directHit = [];
+			uc.directHit.add(flag.victim); // 其无法抵消此牌（directHit 生效点 content.js:9575，晚于本时机）
+			game.log(flag.victim, "无法抵消", uc.card);
+		} else if (worked && washed) {
+			trigger.cancel(); // 此牌对其无效（跳过原目标的结算）
+			game.log(uc.card, "对", flag.victim, "无效");
+		}
+	},
+};
+
+const chashui_guoji = {
+	audio: 2,
+	trigger: { global: "useCardToTarget" },
+	usable: 1, // 每回合首次（触发技桶 getStat("triggerSkill")，次数与限制类 F1）
+	filter(event, player) {
+		const name = get.name(event.card);
+		if (name != "sha" && name != "shunshou") return false;
+		const target = event.target;
+		if (target == player || !target.isIn()) return false;
+		const uc = event.getParent("useCard");
+		if (!uc || uc.name != "useCard") return false;
+		if (!uc.targets || uc.targets.length !== 1) return false; // 唯一目标（追加前）
+		if (uc.chashui_guoji) return false;
+		if (target.hp < player.hp) return false; // 体力值不小于你
+		return lib.filter.targetEnabled2(event.card, uc.player, player); // 额外目标校验（技能模板与印牌 §6）
+	},
+	async cost(event, trigger, player) {
+		event.result = await player.chooseBool(get.prompt("chashui_guoji"), "成为此牌的额外目标并令此牌从你开始结算").forResult();
+	},
+	async content(event, trigger, player) {
+		const uc = trigger.getParent("useCard");
+		const victim = trigger.target;
+		// 追加目标 + 从我开始：unshift（坑-清单 row 40 的 targets/triggeredTargets2 同步口径；sortTarget(true,true) 只加动画不重排——亲核 content.js:9335）
+		uc.targets.unshift(player);
+		if (!Array.isArray(uc.triggeredTargets2)) uc.triggeredTargets2 = [];
+		uc.triggeredTargets2.unshift(player);
+		uc.chashui_guoji = { cui: player, victim, wash: game.shuffleNumber, applied: false };
+	},
+	group: ["chashui_guoji_eff"],
+};
+
+const chashui_huiyu = {
+	audio: 2,
+	enable: ["chooseToUse"],
+	filterCard: () => false,
+	selectCard: -1,
+	onChooseToUse(event) {
+		if (event.chashui_huiyu_list || !event.player) return;
+		const list = get.inpileVCardList((info) => info[0] == "basic" && event.filterCard(get.autoViewAs({ name: info[2], nature: info[3], isCard: true }, []), event.player, event));
+		if (list.length) event.set("chashui_huiyu_list", list);
+	},
+	filter(event, player) {
+		if (event.skill == "chashui_huiyu" || event._skill == "chashui_huiyu") return true; // 首行放行
+		if (typeof event.filterCard != "function") return false;
+		if (!(event.chashui_huiyu_list && event.chashui_huiyu_list.length)) return false;
+		return player.storage.chashui_huiyu_used != game.phaseNumber; // 每回合限一次：cancel 不走引擎计数 → 手写（次数与限制类 F1）
+	},
+	hiddenCard(player, name) {
+		return get.type(name) == "basic" && player.storage.chashui_huiyu_used != game.phaseNumber; // F2 按牌型收窄
+	},
+	chooseButton: {
+		dialog(event) {
+			const list = event.chashui_huiyu_list || [];
+			if (!list.length) return ui.create.dialog("毁誉：没有可视为使用的基本牌"); // 空列表必须返回 Dialog（印牌 §7.10）
+			return ui.create.dialog("毁誉：视为使用一张基本牌", [list, "vcard"]);
+		},
+		filter(button, player) {
+			return true;
+		},
+		check(button) {
+			return get.player().getUseValue(new lib.element.VCard({ name: button.link[2], nature: button.link[3], isCard: true }), null, true);
+		},
+		backup(links) {
+			return {
+				viewAs: { name: links[0][2], nature: links[0][3], isCard: true },
+				filterCard: () => false,
+				selectCard: -1,
+				async precontent(event, trigger, player) {
+					// 代价：摸三张牌并弃置半数手牌（向下取整）；类型相同才视为使用，否则 cancel 重开窗口（印牌 §7 B），代价已付
+					player.storage.chashui_huiyu_used = game.phaseNumber;
+					await player.draw(3);
+					const num = Math.floor(player.countCards("h") / 2);
+					let same = true;
+					if (num > 0) {
+						const res = await player
+							.chooseToDiscard("h", true, num, "毁誉：请弃置" + num + "张牌")
+							.set("ai", (card) => {
+								const me = get.player();
+								const t = get.type(card);
+								return me.countCards("h", (c) => get.type(c) == t) * 10 - get.value(card); // AI 倾向类型多的
+							})
+							.forResult();
+						const disc = (res && res.cards) || [];
+						if (disc.length) {
+							const t0 = get.type(disc[0]);
+							same = disc.every((c) => get.type(c) == t0);
+						}
+					}
+					if (!same) {
+						event.result.cancel = true; // 重开窗口（phaseUse goto(0)；本次不使用）
+					}
+				},
+			};
+		},
+		prompt(links, player) {
+			return "毁誉：视为使用一张基本牌（摸三张牌并弃置半数手牌）";
+		},
+	},
+	ai: {
+		order: 6,
+		respondSha: true,
+		respondShan: true,
+		save: true,
+		skillTagFilter(player2, tag, arg) {
+			if (tag == "save") return true; // save 的 arg 是濒死者 Player，勿套字符串判断（印牌 §4）
+			return arg !== "respond"; // 仅使用（杀→闪是使用；打出窗不覆盖）
+		},
+	},
+};
+
+const chashui_qixue = {
+	audio: 2,
+	zhuSkill: true, // 主公技三件套（技能挂载与全局类 F8）
+	limited: true,
+	forceDie: true, // 死者自身发动（R22）
+	trigger: { player: "dying" },
+	filter(event, player) {
+		if (!player.isDying()) return false;
+		if (!player.hasZhuSkill("chashui_qixue")) return false;
+		return game.hasPlayer((current) => current.group == "jin" && current != player && current.isIn() && current.hp > player.hp);
+	},
+	async cost(event, trigger, player) {
+		const jins = game.filterPlayer((current) => current.group == "jin" && current != player && current.isIn() && current.hp > player.hp);
+		event.result = await player
+			.chooseTarget(`泣血：令一名晋势力角色令你将体力值回复至与其相同，然后其失去等量体力`, (card, player2, target) => get.event().jins.includes(target))
+			.set("jins", jins)
+			.set("ai", (target) => get.attitude(target, get.event().player) * target.hp)
+			.set("forceDie", true)
+			.forResult();
+	},
+	async content(event, trigger, player) {
+		player.awakenSkill(event.name); // 限定技消耗（坑-技能失效与标记显示）
+		const savior = event.targets[0];
+		const before = player.hp;
+		await player.recoverTo(savior.hp); // 回复至与其相同（伤害与体力类 F5：实际回复量按截断后）
+		const gained = player.hp - before;
+		if (gained <= 0) return;
+		game.log(savior, "令", player, "回复了", gained, "点体力");
+		await savior.loseHp(gained); // 其失去等量体力
+		if (!savior.isIn()) {
+			// 若其因此死亡
+			const holder = game.findPlayer((current) => current.hasSkill("chashui_quanjie_mark"));
+			if (holder && holder != player) {
+				holder.removeSkill("chashui_quanjie_mark");
+				player.addSkill("chashui_quanjie_mark");
+			} else if (!holder) {
+				player.addSkill("chashui_quanjie_mark"); // 死亡已清 mark 时直接补回
+			}
+			game.log(player, "将“权阶”移至自己");
+			// 回合结束后执行一个额外回合（阶段与回合类 F3 标准式：next.remove + after.push）
+			const next = player.phase();
+			event.next.remove(next);
+			const turn = event.getParent("phase");
+			if (turn && turn.name == "phase") {
+				turn.after.push(next);
+				next._noTurnOver = true;
+				next._triggered = null;
+			}
+		}
+	},
+};
+
 export const skills = {
 	chashui_qiuqiu,
 	chashui_qiuqiu_delay,
@@ -12500,6 +13572,32 @@ export const skills = {
 	chashui_guibian,
 	chashui_guibian_count,
 	chashui_guibian_damage,
+	chashui_shizheng_probe,
+	chashui_quanjie_mark,
+	chashui_quanjie,
+	chashui_chunzhi_recover,
+	chashui_chunzhi_lose,
+	chashui_chunzhi,
+	chashui_roumi_lose,
+	chashui_roumi,
+	chashui_juanhuo_eff,
+	chashui_juanhuo_pre,
+	chashui_juanhuo_remove,
+	chashui_juanhuo,
+	chashui_puwei,
+	chashui_shizheng,
+	chashui_jiwen_mark,
+	chashui_jiwen_watch,
+	chashui_jiwen_die,
+	chashui_jiwen_use,
+	chashui_jiwen,
+	chashui_tongyi,
+	chashui_shien,
+	chashui_xiumu,
+	chashui_guoji_eff,
+	chashui_guoji,
+	chashui_huiyu,
+	chashui_qixue,
 };
 
 // 所有 defineSkill plan 的产物统一并入导出表 —— 不靠人手把 30 个 plan 的每个 sub 逐个列进来。

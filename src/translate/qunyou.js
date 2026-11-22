@@ -281,6 +281,8 @@ export const qunyouTranslate = {
 	qunyou_qirang_reset: "淇禳",
 	qunyou_qiwu:"绮武",
 	qunyou_qiwu_info:"锁定技，你使用伤害牌指定其他角色为目标后，其须弃置1张基本牌，否则不能响应此牌且对其造成的伤害+1。你获得其他角色以此法弃置的【杀】。",
+	qunyou_qizheng: "祈征",
+	qunyou_qizheng_info: "锁定技，你的手牌上限为7且手牌中的【桃】和【酒】仅能当【增兵减灶】或【兵临城下】使用。",
 	qunyou_quanmou: "权谋",
 	qunyou_quanmou_info:
 			"当你获得牌或你的牌被获得后，你可以对获得牌的角色造成1点伤害。这些牌在你手牌区时无次数限制，且你的手牌上限永久+1。",
@@ -298,6 +300,8 @@ export const qunyouTranslate = {
 	qunyou_ranchen: "燃陳",
 	qunyou_ranchen_info:
 			"<b>锁定技</b>，每轮结束时，若此时体力值唯一最高的角色与本轮开始时相同，你令其减X点体力上限；否则你指定一名角色视为对其使用一张【决斗】（X为其手牌数）。每轮开始时或结束，若没有体力值唯一最多的角色，你摸两张牌。",
+	qunyou_rangxing: "禳星",
+	qunyou_rangxing_info: "当你处于濒死状态时，牌堆顶七张牌对你可见且你可以将其中一张♦牌当【桃】使用。",
 	qunyou_rongguo: "荣国",
 	qunyou_rongguo_info:
 			"出牌阶段限一次，你可与一名其他角色拼点。若你赢，你可将一张拼点牌置于牌堆顶，然后你可重复此流程；若你没赢，则本回合拼点中没赢的角色各视为使用一张【杀】。若你不因没赢而终止拼点，则将手牌摸至体力上限。",
@@ -533,6 +537,9 @@ export const qunyouTranslate = {
 	qunyou_zhixuan: "止喧",
 	qunyou_zhixuan_info:
 			`<b>隐匿技</b>，当你登场后，若本次登场为本回合第X次登场（X为你的体力值），你可复原${get.poptip("qunyou_qingyin")}并回复1点体力。`,
+	qunyou_zhuangshen: "妆神",
+	qunyou_zhuangshen_equip: "妆神",
+	qunyou_zhuangshen_info: "一名角色的结束阶段，你可以对其使用一张非基本牌，结算结束后，若其手牌数变化，你用其任意张手牌交换牌堆顶七张牌中的等量张牌。",
 	qunyou_zhuangxin: "壮心",
 	qunyou_zhuangxin_info:
 			`锁定技，若你的手牌颜色均为：红色，你视为拥有${get.poptip("spolxixiang")}；黑色，你视为拥有${get.poptip("spolzhubei")}。否则你视为拥有${get.poptip("rejianxiong")}。`,

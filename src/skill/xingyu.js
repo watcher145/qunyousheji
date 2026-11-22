@@ -2151,7 +2151,8 @@ xingyu_leihong: {
 xingyu_xuquan: {
 	audio: 2,
 	forced: true,
-	trigger: { player: "phaseZhunbeiBegin" },
+	// 准备阶段 或 你受到伤害后
+	trigger: { player: ["phaseZhunbeiBegin", "damageAfter"] },
 	filter(event, player) {
 		// X为你已损失的体力值
 		return player.maxHp - player.hp > 0 && game.hasPlayer((cur) => cur != player && cur.countCards("h") > 0);
@@ -2171,17 +2172,23 @@ xingyu_xuquan: {
 			})
 			.forResult();
 		if (!result?.targets?.length) return;
-		player.storage.xingyu_xuquan_t = result.targets;
+		// 记录到「本回合」结束阶段结算：准备阶段与受伤后都在同一 storage 去重累计，
+		// 并记住触发时的当前回合角色（受伤可能在他人回合发生 → 要在「那个回合」的结束阶段结算，而非拥有者自己回合）。
+		const turn = _status.currentPhase || player;
+		const store = player.storage.xingyu_xuquan_t;
+		const prev = store && store.turn === turn ? store.targets : [];
+		for (const t of result.targets) {
+			if (!prev.includes(t)) prev.push(t);
+		}
+		player.storage.xingyu_xuquan_t = { turn, targets: prev };
 		for (const target of result.targets.sortBySeat()) {
 			if (!target.isIn() || !target.countCards("h")) continue;
-			const cards = await target
-				.chooseCard("h", true, "虚权：将一张手牌置于牌堆顶")
-				.set("ai", (card) => 6 - get.value(card))
-				.forResult();
-			if (!cards?.cards?.length) continue;
-			target.$throw(1, 1000);
-			game.log(target, "将", "#y一张手牌", "置于了牌堆顶");
-			await target.lose(cards.cards, ui.cardPile, "insert");
+			// 全部手牌置于牌堆顶
+			const cards = target.getCards("h");
+			if (!cards.length) continue;
+			target.$throw(cards.length, 1000);
+			game.log(target, "将全部手牌", "置于了牌堆顶");
+			await target.lose(cards, ui.cardPile, "insert");
 			game.updateRoundNumber();
 		}
 	},
@@ -2192,15 +2199,24 @@ xingyu_xuquan_draw: {
 	forced: true,
 	silent: true,
 	popup: false,
-	trigger: { player: "phaseJieshuBegin" },
+	// 「本回合的结束阶段」：监听全局结束阶段，仅当结束的正是记录时那个回合角色（本回合）才结算。
+	trigger: { global: "phaseJieshuBegin" },
 	filter(event, player) {
-		return (player.storage.xingyu_xuquan_t || []).length > 0;
+		const store = player.storage.xingyu_xuquan_t;
+		if (!store || !store.targets?.length) return false;
+		// 当前结束阶段属于记录时那个回合角色 → 本回合
+		return event.player === store.turn;
 	},
 	async content(event, trigger, player) {
-		const targets = player.storage.xingyu_xuquan_t || [];
-		player.storage.xingyu_xuquan_t = [];
+		const store = player.storage.xingyu_xuquan_t;
+		player.storage.xingyu_xuquan_t = undefined;
+		const targets = store?.targets || [];
 		for (const target of targets) {
-			if (target.isIn()) await target.draw();
+			if (!target.isIn()) continue;
+			// 将手牌调整至体力上限（多了弃、少了摸）
+			const diff = target.maxHp - target.countCards("h");
+			if (diff > 0) await target.draw(diff);
+			else if (diff < 0) await target.chooseToDiscard("h", -diff, true);
 		}
 	},
 },
@@ -2255,42 +2271,56 @@ xingyu_qizheng: {
 			.flatMap((evt) => [...(evt.hs || []), ...(evt.es || [])])
 			.filter((card) => get.position(card, true) == "d");
 		if (!discarded.length) return;
-		// 锁定技：forced 窗口没有取消按钮
-		let toRes = { targets: candidates };
-		if (candidates.length > 1) {
+		// 锁定技：forced 窗口没有取消按钮。令任意名（候选集内）角色各获得一张。
+		// 可选人数上限 = min(候选人数, 本阶段弃牌数)，保证每人各拿到一张不同的牌。
+		const maxPick = Math.min(candidates.length, discarded.length);
+		let toRes = { targets: candidates.slice(0, maxPick) };
+		if (maxPick > 1) {
 			toRes = await player
-				.chooseTarget("戚政：选择一名手牌最多或体力最多的其他角色", true, (card, me, t) => get.event().targetsx.includes(t))
+				.chooseTarget(
+					`戚政：令任意名手牌最多或体力最多的其他角色各获得你此阶段弃置的一张牌`,
+					true,
+					[1, maxPick],
+					(card, me, t) => get.event().targetsx.includes(t)
+				)
 				.set("targetsx", candidates)
-				.set("ai", (target) => get.attitude(player, target))
+				.set("ai", (target) => -get.attitude(player, target))
 				.forResult();
 		}
-		const target = toRes?.targets?.[0];
-		if (!target) return;
-		let cardRes = { links: [discarded[0]] };
-		if (discarded.length > 1) {
-			cardRes = await player
-				.chooseButton(["戚政：选择一张你此阶段弃置的牌", discarded], true)
-				.set("targetx", target)
-				.set("ai", (button) => {
-					const { player: me, targetx } = get.event();
-					const val = get.value(button.link);
-					return get.attitude(me, targetx) >= 0 ? val : 6 - val;
-				})
-				.forResult();
-		}
-		const card = cardRes?.links?.[0];
-		if (!card) return;
-		player.line(target, "thunder");
-		game.log(player, "令", target, "获得其弃牌阶段弃置的一张牌");
-		await target.gain([card], "gain2", "log");
-		// 若此牌花色为 ♥/♦/♣ → 本轮所有角色不能使用【桃】/【闪】/【无懈可击】
-		const ban = { heart: "tao", diamond: "shan", club: "wuxie" }[get.suit(card)];
-		if (ban) {
-			for (const cur of game.players) {
-				cur.addTempSkill("xingyu_qizheng_ban", "roundStart");
-				cur.markAuto("xingyu_qizheng_ban", [ban]);
+		const targets = (toRes?.targets || []).filter((t) => t && t.isIn());
+		if (!targets.length) return;
+		// 依次为每名目标选一张未分配的弃置牌（不够分则停）
+		const pool = discarded.slice();
+		for (const target of targets.sortBySeat()) {
+			if (!target.isIn() || !pool.length) break;
+			let card;
+			if (pool.length > 1) {
+				const cardRes = await player
+					.chooseButton(["戚政：选择一张你此阶段弃置的牌", pool], true)
+					.set("targetx", target)
+					.set("ai", (button) => {
+						const { player: me, targetx } = get.event();
+						const val = get.value(button.link);
+						return get.attitude(me, targetx) >= 0 ? val : 6 - val;
+					})
+					.forResult();
+				card = cardRes?.links?.[0];
+			} else {
+				card = pool[0];
 			}
-			game.log("本轮所有角色不能使用", "#g【" + get.translation(ban) + "】");
+			if (!card) break;
+			const ix = pool.indexOf(card);
+			if (ix >= 0) pool.splice(ix, 1);
+			player.line(target, "thunder");
+			game.log(player, "令", target, "获得其弃牌阶段弃置的一张牌");
+			await target.gain([card], "gain2", "log");
+			// 若此牌花色为 ♥/♦/♣ → 「获得该牌的角色」本轮不能使用【桃】/【闪】/【无懈可击】
+			const ban = { heart: "tao", diamond: "shan", club: "wuxie" }[get.suit(card)];
+			if (ban) {
+				target.addTempSkill("xingyu_qizheng_ban", "roundStart");
+				target.markAuto("xingyu_qizheng_ban", [ban]);
+				game.log(target, "本轮不能使用", "#g【" + get.translation(ban) + "】");
+			}
 		}
 	},
 },

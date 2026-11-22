@@ -410,7 +410,22 @@ export function precontent() {
 		};
 	}
 
-	lib.dynamicTranslate ??= {};
+	// 求对：由〖求对〗转化出的【决斗】（VCard 上带 chashui_qiudui_card 标记）对邓展是「有收益」的
+	// （戎笔决斗能赢→摸2；输了捡一大把牌）。所以**邓展的队友不该对它出无懈**（原版决斗 ai.wuxie
+	// 会把队友当成"帮邓展"而去无懈，等于白亏一张）。其余场合原样透传原函数。
+	if (lib.card.juedou?.ai) {
+		const juedouWuxie = lib.card.juedou.ai.wuxie;
+		lib.card.juedou.ai.wuxie = function (target, card, player, viewer, status) {
+			if (card?.chashui_qiudui_card && target?.hasSkill?.("chashui_qiudui")) {
+				// target=邓展：队友（viewer 对邓展友善）不出无懈；敌人照常
+				const att = get.attitude(viewer, target);
+				return att > 0 ? 0 : typeof juedouWuxie == "function" ? juedouWuxie.call(this, target, card, player, viewer, status) : juedouWuxie;
+			}
+			return typeof juedouWuxie == "function" ? juedouWuxie.call(this, target, card, player, viewer, status) : juedouWuxie;
+		};
+	}
+
+
 	for (const key of Object.keys(dynamicTranslates)) {
 		if (!lib.dynamicTranslate[key]) {
 			lib.dynamicTranslate[key] = dynamicTranslates[key];

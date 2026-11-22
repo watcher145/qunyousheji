@@ -1,5 +1,6 @@
 import { getPackage } from "./src/package.js";
 import { precontent } from "./src/precontent.js";
+import { runExtensionUpdate } from "./src/update.js";
 import { setupCharacterReplace } from "./src/character/replace.js";
 import { setupIdentityYe } from "./src/skill/identityYe.js";
 import { setupVisiblePile } from "./src/skill/visiblePile.js";
@@ -21,6 +22,13 @@ export default function () {
 		precontent,
 		help: {},
 		config: {
+			qunyousheji_update: {
+				clear: true,
+				name: '<button type="button">检查扩展更新</button>',
+				async onclick() {
+					await runExtensionUpdate(this);
+				},
+			},
 			xuandie_xunguan: {
 				name: "荀灌",
 				init: "1",

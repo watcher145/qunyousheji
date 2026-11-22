@@ -904,7 +904,7 @@ const suofuPlan = defineSkill({
 		const result = await player
 			.chooseControl(choices.concat(["cancel2"]))
 			.set("prompt", "索缚：选择一项，然后摸两张牌")
-			.set("ai", () => (player.countCards("h") < 3 ? choices[0] : "cancel2"))
+			.set("ai", () => (player.hp <= 1 ? "cancel2" : (player.countCards("h") < 3 ? choices[0] : "cancel2")))
 			.forResult();
 		if (!result?.control || result.control === "cancel2") return;
 		event.result = { bool: true, cost_data: { choice: result.control } };

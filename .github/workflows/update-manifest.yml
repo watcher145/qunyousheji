@@ -1,0 +1,40 @@
+name: 推送后自动更新更新清单
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-manifest:
+    # bot 自己的提交不会再触发（双重保险：提交信息里还带了 [skip ci]）
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 生成更新清单
+        run: node tools/gen-manifest.mjs
+        env:
+          # 用触发提交的时间作为版本时间，保证同一提交生成的清单内容稳定
+          HEAD_COMMIT_TIME: ${{ github.event.head_commit.timestamp }}
+
+      - name: Commit 更新清单
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore: 更新在线更新清单 [skip ci]"
+          file_pattern: 'info.json file.json'
+          commit_user_name: github-actions[bot]
+          commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
+          branch: main

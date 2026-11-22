@@ -1439,11 +1439,18 @@ maokuo_shameng_btn: {
 			[options.map((item, i) => [i, item]), "textbutton"],
 		], true)
 			.set("ai", button => {
+				// 衡量代价与收益（用户拍板：不能为一张【杀】牺牲大量牌）：
+				//   选项0 弃置所有手牌 → 代价 = 全部手牌价值；收益 = 一张【杀】+ 结算后摸 count 张（约 2 张）。
+				//   选项1 令臧洪失1体力 → 代价按施术者对臧洪的态度：对敌=赚（选它），对友=亏（避免）。
+				const gain = get.value({ name: "sha" }, player) + 2;
 				if (button.link == 0) {
-					return player.countCards("h") >= 3 ? 0.5 : 2;
+					const cost = player.getCards("h").reduce((sum, card) => sum + get.value(card), 0);
+					if (cost > gain) return -1; // 手牌价值高于收益 → 明确不选
+					return cost <= gain / 2 ? 2 : 0.8;
 				}
-				// 选项二只有在臧洪会同意时才选：敌方/残血臧洪必拒绝，改选选项一
-				return get.attitude(zang, player) > 1 && zang.hp > 1 ? 1 : 0.4;
+				const attZang = get.attitude(player, zang);
+				if (attZang < 0) return zang.hp > 1 ? 2 : 0.5;
+				return zang.hp > 2 ? 1 : -1;
 			})
 			.forResult();
 		if (!res?.bool) {
@@ -1455,10 +1462,12 @@ maokuo_shameng_btn: {
 		player.addTempSkill("maokuo_shameng_used", "phaseUseAfter");
 		const consent = await zang.chooseBool(`歃盟：是否同意${get.translation(player)}的声明（${choice == 0 ? "其弃置所有手牌" : "你失去1点体力"}）？`)
 			.set("ai", () => {
-				if (choice == 0) {
-					return true; // 对方弃光手牌，臧洪基本不亏
-				}
-				return get.attitude(zang, player) > 1 && zang.hp > 1;
+				// 臧洪视角：
+				//  选项0 = 施术者弃光所有手牌 → 施术者是敌人就同意（大赚），是队友就拒绝（别让队友弃光）
+				//  选项1 = 臧洪自己失1体力 → 施术者是队友且自己血够才同意；是敌人则拒绝
+				const att = get.attitude(zang, player);
+				if (choice == 0) return att < 0;
+				return att > 0 && zang.hp > 1;
 			})
 			.forResult();
 		if (!consent?.bool) {

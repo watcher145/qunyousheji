@@ -195,10 +195,11 @@ const characterSortTranslate = {
 	chashui_tea_e: "茶水贤设·曛",
 	chashui_tea_sp: "茶水贤设·晏",
 	chashui_tea_extra: "茶水贤设·曦",
+	chashui_tea_heji: "茶水贤设·合集专属",
 };
 
 const characterSort = {
-	qunyou_sanshe: ["qunyou_zoushi", "qunyou_wenyang", "qunyou_shibao", "qunyou_sunxiu", "qunyou_zhaoyun", "qunyou_sunshao", "qunyou_caocao", "qunyou_sp_wenyang", "qunyou_liukun", "qunyou_simayi", "qunyou_sunjiao", "qunyou_v_luxun", "qunyou_caozhi", "qunyou_haopu", "qunyou_chen_zhaoyun", "qunyou_cbp_zhaoyun", "qunyou_sb_zhugeliang", "qunyou_liumo", "qunyou_meng_liufeng", "qunyou_caoshuang", "qunyou_hanshiwuhu", "qunyou_sb_zhonghui", "qunyou_mo_jiangwei", "qunyou_sb_guohuai", "qunyou_clan_diaochan", "qunyou_wu_zhangfei", "qunyou_v_guanyu", "qunyou_zhangyan", "qunyou_lvyi", "qunyou_zhouyu", "qunyou_wangyun", "qunyou_guojia", "qunyou_zhaoshuang", "qunyou_guanyu", "qunyou_dongzhuo", "qunyou_clan_zhugejun", "qunyou_taishici", "qunyou_sunce", "qunyou_guotu", "qunyou_liuchen", "qunyou_masu", "qunyou_zhongjin", "qunyou_feiyi", "qunyou_clan_xunzhuan", "qunyou_clan_wangrong", "qunyou_clan_yuantanshang", "qunyou_clan_yuanshao", "qunyou_yangqun", "qunyou_clan_yuanshu", "qunyou_clan_jiangwei", "qunyou_clan_diaochan2", "qunyou_taokan", "qunyou_clan_kongyu", "qunyou_clan_yuankui", "qunyou_jiananfeng", "qunyou_sunhao", "qunyou_clan_wangjun", "qunyou_zhugeguo", "qunyou_mo_wangyun", "qunyou_luxun", "qunyou_zhonghui", "qunyou_sunziliufang", "qunyou_zhangfei", "qunyou_sp_menghuo", "qunyou_zhangliang", "qunyou_sunchen", "qunyou_wei_dongzhuo", "qunyou_re_zhaoyun", "qunyou_dengai", "qunyou_zhoufei", "qunyou_clan_xunyu", "qunyou_clan_yangjun", "qunyou_simarui", "qunyou_sunjian", "qunyou_sb_dongzhuo", "qunyou_pot_taishici", "qunyou_gengxun", "qunyou_guanning"],
+	qunyou_sanshe: ["qunyou_zoushi", "qunyou_wenyang", "qunyou_shibao", "qunyou_sunxiu", "qunyou_zhaoyun", "qunyou_sunshao", "qunyou_caocao", "qunyou_sp_wenyang", "qunyou_liukun", "qunyou_simayi", "qunyou_sunjiao", "qunyou_v_luxun", "qunyou_caozhi", "qunyou_haopu", "qunyou_chen_zhaoyun", "qunyou_cbp_zhaoyun", "qunyou_sb_zhugeliang", "qunyou_liumo", "qunyou_meng_liufeng", "qunyou_caoshuang", "qunyou_hanshiwuhu", "qunyou_sb_zhonghui", "qunyou_mo_jiangwei", "qunyou_sb_guohuai", "qunyou_clan_diaochan", "qunyou_wu_zhangfei", "qunyou_v_guanyu", "qunyou_zhangyan", "qunyou_lvyi", "qunyou_zhouyu", "qunyou_wangyun", "qunyou_guojia", "qunyou_zhaoshuang", "qunyou_guanyu", "qunyou_dongzhuo", "qunyou_clan_zhugejun", "qunyou_taishici", "qunyou_sunce", "qunyou_guotu", "qunyou_liuchen", "qunyou_masu", "qunyou_zhongjin", "qunyou_feiyi", "qunyou_clan_xunzhuan", "qunyou_clan_wangrong", "qunyou_clan_yuantanshang", "qunyou_clan_yuanshao", "qunyou_yangqun", "qunyou_clan_yuanshu", "qunyou_clan_jiangwei", "qunyou_clan_diaochan2", "qunyou_taokan", "qunyou_clan_kongyu", "qunyou_clan_yuankui", "qunyou_jiananfeng", "qunyou_sunhao", "qunyou_clan_wangjun", "qunyou_zhugeguo", "qunyou_mo_wangyun", "qunyou_luxun", "qunyou_zhonghui", "qunyou_sunziliufang", "qunyou_zhangfei", "qunyou_sp_menghuo", "qunyou_zhangliang", "qunyou_sunchen", "qunyou_wei_dongzhuo", "qunyou_re_zhaoyun", "qunyou_dengai", "qunyou_zhoufei", "qunyou_clan_xunyu", "qunyou_clan_yangjun", "qunyou_simarui", "qunyou_sunjian", "qunyou_sb_dongzhuo", "qunyou_pot_taishici", "qunyou_gengxun", "qunyou_guanning", "qunyou_jiangwei", "qunyou_zhugeliang"],
 	threed: ["threed_dongbai", "threed_heji", "threed_qianzhao"],
 	qiufeng: ["qiufeng_zhangqiying", "qiufeng_hushi", "qiufeng_xiahouhui"],
 	zishubei: ["zishu_liyan", "zishu_lvju", "zishu_xunyu", "zishu_wangguan","zishu_panshu", "zishu_sunhe", "zishu_zhangjinyun", "zishu_zangba", "zishu_duanjiong", "zishu_shantao", "zishu_maohuanghou", "zishu_guli","zishu_yongkai", "zishu_liangxi"],
@@ -333,6 +334,8 @@ const chashuiSort = {
 	],
 	// 茶水贤设·晏（tea_ex_sp）：5 名
 	chashui_tea_sp: ["chashui_zulang", "chashui_chenshou", "chashui_qiwannian", "chashui_liuezhi", "chashui_wugang"],
+	// 茶水贤设·合集（SP.TEA006-010）：5 名（合集专属，无 Lua 原型，以实体卡转录 app/荒海拾录-茶水贤设-缺失11将.txt 为权威源）
+	chashui_tea_heji: ["chashui_cuilie", "chashui_lifu", "chashui_simazhong", "chashui_wuzhi", "chashui_zhengquan"],
 };
 
 const chashuiIdSet = new Set(Object.values(chashuiSort).flat());

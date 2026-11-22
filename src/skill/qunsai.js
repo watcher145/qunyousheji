@@ -2741,17 +2741,52 @@ zishu_jifan: {
 },
 // === 燼路 ===
 zishu_jinlu: {
-	trigger: { player: "useCardAfter", source: "damageAfter" },
-	group: ["zishu_jinlu_turn", "zishu_jinlu_check"],
-	filter(event, player) {
-		return !!player.storage.zishu_mitu_left;
-	},
-	async content(event, trigger, player) {
-		const result = await lib.jinluSwapUI(player);
-		if (!result?.bool || !result.swapped) return;
-		game.log(player, "对调了「迷途」的阶段规则");
-	},
+	// 两段效果拆成独立子技（同一技能对象不能写两套 filter/content，见 AGENTS §4.5 R2）：
+	//   recover —— 使用牌后，你回复1点体力（强制）
+	//   swap    —— 每回合首次造成伤害后，你可对调「迷途」的两条规则（可选）
+	group: ["zishu_jinlu_recover", "zishu_jinlu_swap", "zishu_jinlu_turn", "zishu_jinlu_check"],
 	subSkill: {
+		recover: {
+			trigger: { player: "useCardAfter" },
+			forced: true,
+			popup: false,
+			filter(event, player) {
+				// 满血回复无效果，避免无意义触发/日志
+				return player.isDamaged();
+			},
+			content(event, trigger, player) {
+				player.logSkill("zishu_jinlu");
+				player.recover(1);
+			},
+		},
+		swap: {
+			// 「每回合首次造成或受到伤害后」——照原生 jsrgfengxiang（jsrg.js:4117-4133）/
+			// mbxuehen（mobile.js:10181-10198）的写法：
+			//   · 时机用 damageEnd / damageSource（不是 damageAfter）；
+			//   · filter 第 3 参 name 区分「受到」/「造成」；
+			//   · 「首次」用 getHistory(key).indexOf(event) === 0 —— getHistory 按回合分页，自动每回合重置，
+			//     且玩家取消时该事件已在 history 里 ⇒ 天然只算一次，无需手写 storage 标记与重置。
+			trigger: { player: "damageEnd", source: "damageSource" },
+			filter(event, player, name) {
+				if (!player.storage.zishu_mitu_left) return false;
+				if (name == "damageSource") return player.getHistory("sourceDamage", (evt) => evt.num > 0).indexOf(event) == 0;
+				if (name == "damageEnd") return player.getHistory("damage", (evt) => evt.num > 0).indexOf(event) == 0;
+				return false;
+			},
+			async cost(event, trigger, player) {
+				const res = await player
+					.chooseBool("燼路：是否对调「迷途」的两条规则？")
+					.set("ai", () => true)
+					.forResult();
+				event.result = { bool: !!res?.bool };
+			},
+			async content(event, trigger, player) {
+				player.logSkill("zishu_jinlu");
+				const result = await lib.jinluSwapUI(player);
+				if (!result?.bool || !result.swapped) return;
+				game.log(player, "对调了「迷途」的阶段规则");
+			},
+		},
 		turn: {
 			trigger: { player: "phaseBeginStart" },
 			forced: true,
@@ -2786,7 +2821,9 @@ zishu_jinlu: {
 					"燼路：选择一名角色受到" + X + "点火焰伤害"
 				).set("ai", (target) => get.damageEffect(target, player, player, "fire")).forResult();
 				if (result?.bool && result.targets?.length) {
-					await player.damage(result.targets[0], X, "fire");
+					// ⚠️ player.damage(source, num, nature)：this 是**受伤者**、第 1 参是**伤害来源**。
+					// 描述是「选择另一名角色受到X点火焰伤害」⇒ 受伤者=目标、来源=你。
+					await result.targets[0].damage(player, X, "fire");
 				}
 			},
 			backup: {},
@@ -3610,7 +3647,63 @@ zhuoming_fengqi: {
 					lost.get(current).push(...recast.cards);
 				}
 			}
-			// 各类型的唯一失去者可以使用其失去的同类型牌
+			// ⚠️ 执行顺序（由「周始」的定义决定）：
+			//   ① 重铸（上）→ ② 周始（本轮序号走完，标志新一周开始）→ ③ 推进序号（转换状态）
+			//   → ④ 唯一失去者用其失去的同类型牌。
+			// 关键点：③ 必须在 ④ 之前。若推进放到最后，重铸出的【杀】被 ④ 使用时技能状态仍停在旧序号，
+			// 该【杀】结算后会再次满足 filter（同一 chooser、同一序号）→ 二次发动 → 又重铸 → 插入结算/递归。
+			const curState = player.storage.zhuoming_fengqi || 0;
+			const wrapped = curState >= slots.length - 1;
+			// ② 周始：本轮走完 → 周始发动者令一名角色弃置一种类型的所有牌，然后添加一个内容为其的序号
+			if (wrapped && slots.length) {
+				const initiator = player.storage.zhuoming_fengqi_zhoushi;
+				if (initiator?.isIn() && game.hasPlayer((current) => current.countCards("he") > 0)) {
+					const choose = await initiator
+						// filterTarget 签名是 (card, player, target)，第二个参数是发起者，不能写成 (card, target)
+						.chooseTarget(true, "周始：请选择一名角色，令其弃置一种类型的所有牌", (card, player, target) => target.isIn() && target.countCards("he") > 0)
+						.set("ai", (target) => -get.attitude(get.player(), target) * target.countCards("he"))
+						.forResult();
+					const zsTarget = choose.targets?.[0];
+					if (zsTarget?.isIn()) {
+						const cats = [...new Set(zsTarget.getCards("he").map((card) => lib.skill.zhuoming_fengqi.getCat(card)))];
+						const catMap = {};
+						for (const cat of cats) {
+							catMap[lib.skill.zhuoming_fengqi.catName(cat)] = cat;
+						}
+						const controls = Object.keys(catMap);
+						let cat = catMap[controls[0]];
+						if (controls.length > 1) {
+							const ctrl = await initiator
+								.chooseControl(controls)
+								.set("prompt", `周始：请选择弃置${get.translation(zsTarget)}的一种类型`)
+								.set("ai", () => {
+									let best = controls[0];
+									let bestVal = -1;
+									for (const name of controls) {
+										const val = zsTarget.getCards("he", (card) => lib.skill.zhuoming_fengqi.getCat(card) === catMap[name]).reduce((sum, card2) => sum + get.value(card2, zsTarget), 0);
+										if (val > bestVal) {
+											bestVal = val;
+											best = name;
+										}
+									}
+									return best;
+								})
+								.forResult();
+							cat = catMap[ctrl.control] ?? cat;
+						}
+						const zsCards = zsTarget.getCards("he", (card) => lib.skill.zhuoming_fengqi.getCat(card) === cat);
+						if (zsCards.length) {
+							await zsTarget.discard(zsCards);
+						}
+						slots.push({ player: zsTarget });
+						game.log("#g【烽起】", "添加了序号：", zsTarget);
+					}
+				}
+			}
+			// ③ 推进序号（转换状态）：在「唯一失去者用牌」之前完成，避免插入结算
+			player.storage.zhuoming_fengqi = wrapped ? 0 : curState + 1;
+			player.updateMarks("zhuoming_fengqi");
+			// ④ 各类型的唯一失去者可以使用其失去的同类型牌
 			for (const cat of ["basic", "trick", "equip"]) {
 				const owners = [...lost].filter(([cur, cards]) => cards.some((card) => lib.skill.zhuoming_fengqi.getCat(card) === cat));
 				if (owners.length !== 1) continue;
@@ -3654,61 +3747,6 @@ zhuoming_fengqi: {
 			decl.player = chooser;
 		}
 		player.updateMarks("zhuoming_fengqi");
-		// 拒绝发动不转换状态；仅发动后推进序号，由发动导致的回绕触发周始
-		if (!result.bool || !slots.length) return;
-		const cur = player.storage.zhuoming_fengqi || 0;
-		if (cur >= slots.length) {
-			player.storage.zhuoming_fengqi = 0;
-			player.updateMarks("zhuoming_fengqi");
-			return;
-		}
-		const wrapped = cur === slots.length - 1;
-		player.storage.zhuoming_fengqi = wrapped ? 0 : cur + 1;
-		player.updateMarks("zhuoming_fengqi");
-		if (!wrapped || !result.bool) return;
-		// 周始：周始发动者令一名角色弃置一种类型的所有牌，然后添加一个内容为其的序号
-		const initiator = player.storage.zhuoming_fengqi_zhoushi;
-		if (!initiator?.isIn()) return;
-		if (!game.hasPlayer((current) => current.countCards("he") > 0)) return;
-		const choose = await initiator
-			// filterTarget 签名是 (card, player, target)，第二个参数是发起者，不能写成 (card, target)
-			.chooseTarget(true, "周始：请选择一名角色，令其弃置一种类型的所有牌", (card, player, target) => target.isIn() && target.countCards("he") > 0)
-			.set("ai", (target) => -get.attitude(get.player(), target) * target.countCards("he"))
-			.forResult();
-		const target = choose.targets[0];
-		const cats = [...new Set(target.getCards("he").map((card) => lib.skill.zhuoming_fengqi.getCat(card)))];
-		const catMap = {};
-		for (const cat of cats) {
-			catMap[lib.skill.zhuoming_fengqi.catName(cat)] = cat;
-		}
-		const controls = Object.keys(catMap);
-		let cat = catMap[controls[0]];
-		if (controls.length > 1) {
-			const ctrl = await initiator
-				.chooseControl(controls)
-				.set("prompt", `周始：请选择弃置${get.translation(target)}的一种类型`)
-				.set("ai", () => {
-					let best = controls[0];
-					let bestVal = -1;
-					for (const name of controls) {
-						const val = target.getCards("he", (card) => lib.skill.zhuoming_fengqi.getCat(card) === catMap[name]).reduce((sum, card2) => sum + get.value(card2, target), 0);
-						if (val > bestVal) {
-							bestVal = val;
-							best = name;
-						}
-					}
-					return best;
-				})
-				.forResult();
-			cat = catMap[ctrl.control] ?? cat;
-		}
-		const cards = target.getCards("he", (card) => lib.skill.zhuoming_fengqi.getCat(card) === cat);
-		if (cards.length) {
-			await target.discard(cards);
-		}
-		slots.push({ player: target });
-		player.updateMarks("zhuoming_fengqi");
-		game.log("#g【烽起】", "添加了序号：", target);
 	},
 	group: ["zhuoming_fengqi_remove"],
 	subSkill: {
