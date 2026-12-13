@@ -24,10 +24,10 @@ export const maokuoTranslate = {
 	maokuo_chichi_sha: "蚩蚩",
 	maokuo_chiyan: "赤宴",
 	maokuo_chiyan_info:
-			"觉醒技，回合结束时，若你的体力值为1/没有手牌，你弃置所有手牌/将体力值减至1，获得“残猎”，然后再执行一个额外的回合。",
+			`觉醒技，回合结束时，若你的体力值为1/没有手牌，你弃置所有手牌/将体力值减至1，获得“${get.poptip("maokuo_canlie")}”，然后再执行一个额外的回合。`,
 	maokuo_cunsi: "存思",
 	maokuo_cunsi_append:
-			"（官方释义：贴附牌离开手牌区后自动拆分为两张，朝下面的牌进入弃牌堆，朝上面的牌进入结算流程；“守一”弃置的牌拆分后可获得这两张牌并再次触发“存思”。）",
+			`（官方释义：贴附牌离开手牌区后自动拆分为两张，朝下面的牌进入弃牌堆，朝上面的牌进入结算流程；“${get.poptip("maokuo_shouyi")}”弃置的牌拆分后可获得这两张牌并再次触发“存思”。）`,
 	maokuo_cunsi_info:
 			"当你得到手牌或起始手牌后，你将牌堆顶等量的牌以背对背的方式贴附于这些牌的背面，然后你选择一面朝上作为你的手牌。",
 	maokuo_cunsi_init: "存思",
@@ -55,7 +55,7 @@ export const maokuoTranslate = {
 	maokuo_helai_resume: "何来",
 	maokuo_huadao: "化道",
 	maokuo_huadao_info:
-			"出牌阶段限一次，你可以翻转至少一张“存思”牌。若此次翻转的牌中有至少三张牌改变了颜色／没有改变颜色，你可以令一名角色回复1点体力／摸两张牌。",
+			`出牌阶段限一次，你可以翻转至少一张“${get.poptip("maokuo_cunsi")}”牌。若此次翻转的牌中有至少三张牌改变了颜色／没有改变颜色，你可以令一名角色回复1点体力／摸两张牌。`,
 	maokuo_huifo: "会佛",
 	maokuo_huifo_info:
 			"出牌阶段，你可以与一名其他角色同时展示一张手牌，若这两张牌的颜色：不同，将你与其展示的牌按序扣置于你的武将牌上；相同，你与其轮流获得一张“会佛”牌，直到没有“会佛”牌为止，然后你结束此回合；当你于此阶段内对另一名角色发动“会佛”后，你结束此回合。",
@@ -152,7 +152,7 @@ export const maokuoTranslate = {
 			"你的手牌上限+X；结束阶段，你至少明置一张手牌，然后摸X张牌（X为你明置手牌的花色数）。若你有明置牌，你于回合外仅可使用明置牌，回合内仅可使用非明置牌。",
 	maokuo_shouyi: "守一",
 	maokuo_shouyi_info:
-			"结束阶段或当你受到1点伤害时，你可以弃置一张“存思”牌，从弃牌堆获得此次置入的两张牌。",
+			`结束阶段或当你受到1点伤害时，你可以弃置一张“${get.poptip("maokuo_cunsi")}”牌，从弃牌堆获得此次置入的两张牌。`,
 	maokuo_shuirong: "衰荣",
 	maokuo_shuirong_down: "衰荣",
 	maokuo_shuirong_info:
@@ -235,6 +235,9 @@ export const maokuoTranslate = {
 			"出牌阶段，你可以展示一张红桃牌并将之置入一名角色的判定区，视为【闪电】。“遗祸”牌移至另一名角色的判定区前，取消之。一名角色的准备阶段，若其判定区里有“遗祸”牌，其相邻角色须弃置一张牌或令你摸一张牌。",
 	maokuo_yihuo_judge: "遗祸",
 	maokuo_yihuo_ready: "遗祸",
+	// 牌 gaintag 条目：代码里用的是 eternal_maokuo_yihuo_tag（maokuo.js:4989 等处），
+	// 键名必须与 gaintag 完全一致，否则角标显示不出名字。
+	eternal_maokuo_yihuo_tag: "遗祸",
 	maokuo_yihuo_tag: "遗祸",
 	maokuo_yumou: "预谋",
 	maokuo_yumou_info:
@@ -258,5 +261,5 @@ export const maokuoTranslate = {
 			"当一名角色使用【杀】时，你可以将一张牌置于武将牌上。当此【杀】结算后，若此【杀】没造成过伤害，你可以将至少一张“著贊”牌置入弃牌堆，其摸等量的牌。",
 	maokuo_zuishi: "醉世",
 	maokuo_zuishi_info:
-			"锁定技，你使用【酒】后，摸一张牌；你死亡后，你依然能以发动“颂酒”的形式参与游戏，且将消耗改为“观看一名角色的手牌并展示其中一张”。",
+			`锁定技，你使用【酒】后，摸一张牌；你死亡后，你依然能以发动“${get.poptip("maokuo_songjiu")}”的形式参与游戏，且将消耗改为“观看一名角色的手牌并展示其中一张”。`,
 };

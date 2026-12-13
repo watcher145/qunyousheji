@@ -2192,6 +2192,91 @@ function xiaobaiZhuweiSyncMark(target, owner) {
 }
 lib.xiaobaiZhuweiSyncMark = xiaobaiZhuweiSyncMark;
 
+// 狐趋：参考书张芝 mbshiju 的做法，以全局历史定位“上一张被使用/打出的牌”，
+// 不自己维护上一张牌的 storage；useCard1 / respond 只负责刷新 mark。
+function xiaobaiHuquState() {
+	// useCard 取全局历史；respond 不在 globalHistory 里，从各角色的 actionHistory.respond 汇总
+	// （两者都只收已进入 content 的牌，天然排除被取消的事件）
+	const cardSet = new Set(game.getAllGlobalHistory("useCard"));
+	for (const current of game.players.concat(game.dead || [])) {
+		for (const history of current.actionHistory || []) {
+			for (const evt of history.respond || []) cardSet.add(evt);
+		}
+	}
+	const actions = _status.globalHistory || [];
+	let last = null;
+	let suit;
+	let count = 0;
+	let from;
+	for (let a = actions.length - 1; a >= 0; a--) {
+		const everything = actions[a]?.everything || [];
+		for (let i = everything.length - 1; i >= 0; i--) {
+			const evt = everything[i];
+			if (!cardSet.has(evt) || !evt.card) continue;
+			const evtSuit = get.suit(evt.card, evt.player);
+			if (!last) {
+				if (!lib.suit.includes(evtSuit)) return null;
+				last = evt;
+				suit = evtSuit;
+				count = 1;
+				from = evt.player;
+			} else {
+				if (evtSuit !== suit) return { suit, count, from, event: last };
+				count++;
+			}
+		}
+	}
+	return last ? { suit, count, from, event: last } : null;
+}
+
+// 倚阀 mark：唯一众数时出现「阀」，否则移除；字样固定阀，悬浮内容实时求值。
+function xiaobaiYifaRefreshMark(player) {
+	if (!_status.gameStarted) return;
+	const info = lib.skill.xiaobai_yifa;
+	if (!info?.uniqueMode) return;
+	if (info.uniqueMode(player)) {
+		if (!player.marks?.xiaobai_yifa_mark) player.markSkill("xiaobai_yifa_mark");
+		const mark = player.marks?.xiaobai_yifa_mark;
+		if (mark?.firstChild) mark.firstChild.innerHTML = "阀";
+	} else if (player.marks?.xiaobai_yifa_mark) {
+		player.unmarkSkill("xiaobai_yifa_mark");
+	}
+}
+
+// === 蔽诏 议事 AI ===
+// 议事结果相对「牌的使用者」而言：红色 = 此牌造成的伤害 +1（使用者多打 1 点），黑色 = 使用者弃一张牌。
+// 所以议事者要按自己与「使用者 / 目标」的敌我关系出牌（展示后牌仍留在手上，只有颜色有用），
+// 而不是引擎默认的 `() => Math.random()` 乱出一张（content.js:1154）。
+//
+// chooser 心里两种结果的价值：红 = 使用者受益（多打 1 点）+ 目标多掉 1 血；黑 = 使用者受害（弃一张牌）。
+function xiaobaiBizhaoValues(chooser, user, target) {
+	const toUser = get.attitude(chooser, user);
+	const toTarget = get.attitude(chooser, target);
+	return { red: toUser - toTarget, black: -toUser };
+}
+// chooser 想让议事出哪种颜色
+function xiaobaiBizhaoWantColor(chooser, user, target) {
+	if (chooser === target) return "black"; // 自己就是这张牌的目标：多挨 1 点绝对不行
+	if (chooser === user) return "red"; // 自己就是使用者：多打 1 点
+	const { red, black } = xiaobaiBizhaoValues(chooser, user, target);
+	return red >= black ? "red" : "black";
+}
+// chooser 实际能出哪种颜色（想出的那一色手里没有，就只能出另一色；无色牌既不算红也不算黑）
+function xiaobaiBizhaoPlayColor(chooser, want) {
+	let reds = 0;
+	let blacks = 0;
+	for (const card of chooser.getCards("h")) {
+		const color = get.color(card, chooser);
+		if (color == "red") reds++;
+		else if (color == "black") blacks++;
+	}
+	if (want == "red" && reds) return "red";
+	if (want == "black" && blacks) return "black";
+	if (reds) return "red";
+	if (blacks) return "black";
+	return null;
+}
+
 // 小白杯（xiaobai_ 前缀）技能
 export const skills = {
 // === 昂然 ===
@@ -2903,6 +2988,7 @@ xiaobai_bingyan_self: {
 	},
 },
 // === 蔽诏 ===
+// 议事 AI 见文件上方 xiaobaiBizhao* 三个辅助函数
 xiaobai_bizhao: {
 	audio: 2,
 	usable: 1,
@@ -2916,18 +3002,68 @@ xiaobai_bizhao: {
 		if (target === player) return true;
 		return player.inRange(target);
 	},
+	// AI 是否发动：引擎对触发技的默认 ai 是 `!check || check(...)`（content.js:3674），
+	// 即**没有 check 就恒发动**——不管议事结果对拥有者是好是坏都发，白白暴露手牌。
+	// 这里按「能议事的人里队友、敌人各几名 + 每个人（和自己）手里实际能出什么颜色」预测票型再决定。
+	check(trigger, player) {
+		const user = trigger.player;
+		const target = trigger.target;
+		const hand = player.countCards("h");
+		// 与 content 同款名单；引擎在 chooseToDebate 里还会再滤一次 hasCards("h")（content.js:1142）
+		const debaters = game.filterPlayer((current) => current.countCards("h") >= hand && current.countCards("h") > 0);
+		if (!debaters.length) return false;
+		// 预测票型：每个议事者都按自己的敌我关系出牌，拥有者自己同样算一票
+		let red = 0;
+		let black = 0;
+		for (const current of debaters) {
+			const color = xiaobaiBizhaoPlayColor(current, xiaobaiBizhaoWantColor(current, user, target));
+			if (color == "red") red++;
+			else if (color == "black") black++;
+		}
+		// 平票 = 无结果（content.js:1258-1259 只有严格多数才给 opinion）→ 白暴露手牌，不发
+		const opinion = red > black ? "red" : black > red ? "black" : null;
+		if (!opinion) return false;
+		// 结算结果对拥有者自己的价值：> 0 才发
+		return xiaobaiBizhaoValues(player, user, target)[opinion] > 0;
+	},
 	async content(event, trigger, player) {
+		const user = trigger.player;
+		const target = trigger.target;
 		const debaters = game.filterPlayer((p) => p.countCards("h") >= player.countCards("h"));
 		if (!debaters.length) return;
-		const result = await player.chooseToDebate(debaters).forResult();
+		const next = player.chooseToDebate(debaters);
+		// 议事者选牌 ai：只有颜色有用（展示后牌仍留在手上），直接挑「自己想让议事出的那一色」。
+		// ⚠️ 用 get.event().player 取议事者：引擎的 ai.basic.chooseCard 是在各自的 chooseCard 事件里调用它的，
+		//    不能把「当前议事者」写死进闭包；联机时这个函数会被序列化发到客机，闭包失效也不能抛错。
+		next.set("ai", (card) => {
+			if (!card || typeof card != "object" || !card.name) return -1; // get.skills() 混进来的技能名
+			const me = get.event()?.player;
+			if (!me) return 0;
+			try {
+				const color = get.color(card, me);
+				// 想要的那一色优先；同色里挑价值低的（牌展示后仍留在手上，少暴露关键牌）
+				if (color == xiaobaiBizhaoWantColor(me, user, target)) return 10 - Math.min(Math.max(get.value(card, me), 0), 9) / 10;
+				return color == "none" ? 1 : 0;
+			} catch (e) {
+				return 0; // 上下文丢失（联机客机）时退回「随便出一张」，不炸议事结算
+			}
+		});
+		// 联机时由主机代打的 AI 议事者走 aiCard（chooseCardOL 的 result === "ai" 分支，content.js:6961-6962）
+		next.set("aiCard", (who) => {
+			const hs = who.getCards("h");
+			const want = xiaobaiBizhaoWantColor(who, user, target);
+			const same = hs.filter((card) => get.color(card, who) == want).sort((a, b) => get.value(a, who) - get.value(b, who));
+			return { bool: true, cards: [same[0] || hs[0]] };
+		});
+		const result = await next.forResult();
 		if (!result?.bool) return;
 		if (result.opinion === "red") {
-			// 红色：此牌造成的伤害+1
-			if (trigger.card) trigger.card.storage = trigger.card.storage || {};
-			if (trigger.card) trigger.card.storage.xiaobai_bizhao_damage = true;
+			// 红色：此牌造成的伤害+1。标记挂在本张牌的 useCard 事件上（蔽诏触发时 useCard 尚未结算完），
+			// useCard 结算完即随事件对象一起失效；不写 card.storage，避免实体牌回收后再被使用时标记残留。
+			const useEvt = trigger.getParent("useCard");
+			if (useEvt?.name == "useCard") useEvt.xiaobai_bizhao_damage = true;
 		} else if (result.opinion === "black") {
 			// 黑色：使用者弃置一张牌
-			const user = trigger.player;
 			if (user?.isIn()) await user.chooseToDiscard("he", true);
 		}
 	},
@@ -2941,7 +3077,11 @@ xiaobai_bizhao: {
 			popup: false,
 			silent: true,
 			filter(event, player) {
-				return !!event.card?.storage?.xiaobai_bizhao_damage;
+				// damage 的父链上能找到本张牌的 useCard 事件（原生同款：offline.js:46338 `evtx.getParent("useCard") === evt`）；
+				// getParent 未命中返回 {}（真值），必须核对 .name（坑-清单 R6）。
+				// 嵌套使用别的牌（如【借刀杀人】强出的【杀】）时父链停在嵌套 useCard → 不误加伤。
+				const useEvt = event.getParent("useCard");
+				return useEvt?.name == "useCard" && useEvt.xiaobai_bizhao_damage === true;
 			},
 			content(event, trigger, player) {
 				trigger.num++;
@@ -3431,7 +3571,7 @@ xiaobai_changhe: {
 	// 「白」是全场通用的印牌入口（牌洗进公共牌堆，谁摸到谁用），用 global 注册为全局技能：
 	// 所有角色都能在需要/响应时使用，但不进入任何角色的 player.skills ⇒ 不渲染进技能栏/技能描述。
 	// 对齐原生〖问卦〗wengua → global: "wengua2"（character/yijiang.js:3966）。
-	global: "xiaobai_dabai",
+	global: "xiaobai_dabai_skill",
 	filter(event, player) {
 		return !_status.xiaobaiChangheDone && (event.name != "phase" || game.phaseNumber == 0);
 	},
@@ -4032,8 +4172,12 @@ xiaobai_cuanhe: {
 	},
 },
 // === 长河 ===
-xiaobai_dabai: {
+// 技能 id 用 xiaobai_dabai_skill（与「白」牌 id xiaobai_dabai 分离）：牌名与技能名共用 lib.translate
+// 命名空间，同 id 会在加载器触发 duplicated 警告且后加载方被丢弃。
+xiaobai_dabai_skill: {
 	audio: 2,
+	// 全局技能（由 xiaobai_changhe.global 注册），永不进技能栏；charlotte 标注内部执行器
+	charlotte: true,
 	enable: ["chooseToUse", "chooseToRespond"],
 	// hiddenCard 必须在技能顶层：喂 hasWuxie/hasShan/hasSha/canSave 预检
 	hiddenCard(player, name) {
@@ -4055,7 +4199,7 @@ xiaobai_dabai: {
 	filter(event, player) {
 		const candidates = xiaobaiDabaiCandidates(player);
 		if (!candidates.length) return false;
-		if (xiaobaiIsSelfSelect(event, "xiaobai_dabai")) return true;
+		if (xiaobaiIsSelfSelect(event, "xiaobai_dabai_skill")) return true;
 		return xiaobaiViewAsList(event, player, candidates).length > 0;
 	},
 	chooseButton: {
@@ -5904,14 +6048,21 @@ xiaobai_guanli: {
 		const maxN = Math.min(5, ui.cardPile.childNodes.length);
 		const opts = [];
 		for (let i = 1; i <= maxN; i++) opts.push(get.cnNumber(i) + "张");
-		const ctrl = await player
-			.chooseControl(opts.concat("cancel2"))
-			.set("prompt", "观历：你可以将牌堆底的至多五张牌以任意顺序置于牌堆顶")
-			// 张数是**盲选**（选完才看牌），所以取最大：摆牌权在手上，取5张 = 从5张里挑最好的一张先摸；
-			// 取1张只是把一张未知牌翻到顶上，没有挑选余地。观星式技能一律「多看多控」。
-			.set("ai", () => opts[opts.length - 1])
-			.forResult();
-		if (!ctrl?.control || ctrl.control == "cancel2") return;
+		let ctrl;
+		if (opts.length === 1) {
+			const go = await player.chooseBool(`观历：是否将牌堆底的${opts[0]}牌置于牌堆顶？`).set("ai", () => true).forResult();
+			if (!go?.bool) return;
+			ctrl = { control: opts[0] };
+		} else {
+			ctrl = await player
+				.chooseControl(opts.concat("cancel2"))
+				.set("prompt", "观历：你可以将牌堆底的至多五张牌以任意顺序置于牌堆顶")
+				// 张数是**盲选**（选完才看牌），所以取最大：摆牌权在手上，取5张 = 从5张里挑最好的一张先摸；
+				// 取1张只是把一张未知牌翻到顶上，没有挑选余地。观星式技能一律「多看多控」。
+				.set("ai", () => opts[opts.length - 1])
+				.forResult();
+			if (!ctrl?.control || ctrl.control == "cancel2") return;
+		}
 		player.logSkill("xiaobai_guanli");
 		const num = opts.indexOf(ctrl.control) + 1;
 		const cards = get.bottomCards(num, true); // peek 牌堆底
@@ -6993,46 +7144,53 @@ xiaobai_huoyan: {
 	},
 },
 // === 狐趋 ===
-// 倚阀状态：荀恺手牌数为全场唯一众数
 xiaobai_huqu: {
 	audio: 2,
-	mark: true,
-	marktext: "狐",
-	intro: {
-		content(storage, player) {
-			const suit = player.storage.xiaobai_huqu_suit;
-			const count = player.storage.xiaobai_huqu_count || 0;
-			if (!suit) return "暂无连续花色记录。";
-			return "当前连续花色：【" + get.translation(suit) + "】×" + count + "（使用者：" + (player.storage.xiaobai_huqu_from ? get.translation(player.storage.xiaobai_huqu_from) : "无") + "）";
-		},
-	},
-	// 每轮限一次：与上张牌同花色的牌当任意基本牌使用（记录逻辑拆至 subSkill.record）
-	enable: ["chooseToUse", "phaseUse"],
-	usable: 1,
+	enable: "chooseToUse",
 	hiddenCard(player, name) {
-		if (!get.type({ name }) || get.type({ name }) != "basic") return false;
-		const suit = player.storage.xiaobai_huqu_suit;
-		return Boolean(suit) && player.countCards("h", (card) => get.suit(card, player) == suit) > 0;
+		if (get.type(name) != "basic") return false;
+		if (player.hasSkill("xiaobai_huqu_used")) return false;
+		const state = lib.xiaobaiHuquState();
+		return Boolean(state?.suit) && player.countCards("h", (card) => get.suit(card, player) == state.suit) > 0;
+	},
+	onChooseToUse(event) {
+		if (event.xiaobai_huqu || !event.player) return;
+		const player = event.player;
+		if (player.hasSkill("xiaobai_huqu_used")) return;
+		const state = lib.xiaobaiHuquState();
+		if (!state?.suit || typeof event.filterCard != "function") return;
+		const list = get.inpileVCardList((info) => info[0] == "basic").filter((info) => {
+			return event.filterCard(new lib.element.VCard({ name: info[2], nature: info[3], suit: state.suit, isCard: true }), player, event);
+		});
+		if (list.length) event.set("xiaobai_huqu", list);
 	},
 	filter(event, player) {
+		if (event.skill == "xiaobai_huqu" || event._skill == "xiaobai_huqu" || (event.skill && get.sourceSkillFor(event.skill) == "xiaobai_huqu")) return true;
 		if (player.hasSkill("xiaobai_huqu_used")) return false;
-		const suit = player.storage.xiaobai_huqu_suit;
-		if (!suit) return false;
-		if (player.countCards("h", (card) => get.suit(card, player) == suit) == 0) return false;
-		if (event.skill == "xiaobai_huqu" || event._skill == "xiaobai_huqu") return true;
-		return get.inpileVCardList((info) => info[0] == "basic").some((info) => event.filterCard?.(get.autoViewAs({ name: info[2], nature: info[3], isCard: true }, "unsure"), player, event));
+		const state = lib.xiaobaiHuquState();
+		if (!state?.suit) return false;
+		if (!player.countCards("h", (card) => get.suit(card, player) == state.suit)) return false;
+		if (typeof event.filterCard != "function") return false;
+		return (event.xiaobai_huqu || []).length > 0;
 	},
 	chooseButton: {
-		dialog(event, player) {
-			const list = get.inpileVCardList((info) => info[0] == "basic");
-			const suit = player.storage.xiaobai_huqu_suit;
-			return ui.create.dialog("狐趋：将一张【" + get.translation(suit) + "】手牌当基本牌使用", [list, "vcard"]);
+		dialog(event) {
+			return ui.create.dialog("狐趋：将一张手牌当基本牌使用", [event.xiaobai_huqu || [], "vcard"]);
+		},
+		filter(button, player) {
+			const event = get.event().getParent();
+			if (!event || typeof event.filterCard != "function") return true;
+			const state = lib.xiaobaiHuquState();
+			return event.filterCard(new lib.element.VCard({ name: button.link[2], nature: button.link[3], suit: state?.suit, isCard: true }), player, event);
 		},
 		check(button) {
 			return get.player().getUseValue(get.autoViewAs({ name: button.link[2], nature: button.link[3], isCard: true }), null, true);
 		},
 		backup(links, player) {
-			const suit = player.storage.xiaobai_huqu_suit;
+			const state = lib.xiaobaiHuquState();
+			const suit = state?.suit;
+			const x = (state?.count || 0) + 1;
+			const from = state?.from;
 			return {
 				audio: "xiaobai_huqu",
 				filterCard(card, player2) {
@@ -7040,67 +7198,128 @@ xiaobai_huqu: {
 				},
 				selectCard: 1,
 				position: "h",
-				viewAs: { name: links[0][2], nature: links[0][3], isCard: true, storage: { xiaobai_huqu: true } },
-				async precontent(event, trigger, player) {
-					player.logSkill("xiaobai_huqu");
-					player.addTempSkill("xiaobai_huqu_used", "roundStart");
-					const x = (player.storage.xiaobai_huqu_count || 0) + 1;
-					const from = player.storage.xiaobai_huqu_from;
-					// 使用后：手牌数调整至X 或 令上张牌的使用者摸X张
-					const opts = ["调整手牌数至" + x];
-					if (from?.isIn() && from != player) opts.push("令其摸" + x + "张牌");
-					const ctrl = await player
-						.chooseControl(opts)
-						.set("prompt", "狐趋：请选择一项")
-						.set("ai", () => (from?.isIn() && get.attitude(player, from) > 0 ? 1 : 0))
-						.forResult();
-					if (!ctrl?.control) return;
-					if (ctrl.control.startsWith("调整手牌数")) {
-						const now = player.countCards("h");
-						if (now > x) {
-							await player.chooseToDiscard(now - x, "h", true).forResult();
-						} else if (now < x) {
-							await player.draw(x - now);
-						}
-					} else if (from?.isIn()) {
-						await from.draw(x);
-					}
+				viewAs: {
+					name: links[0][2],
+					nature: links[0][3],
+					suit,
+					isCard: true,
+					storage: { xiaobai_huqu: true, xiaobai_huqu_x: x, xiaobai_huqu_from: from },
+				},
+				// 只在这里处理“本轮已发动”记账；结算后的效果放到 effect 子技
+				async precontent(event, trigger, player2) {
+					player2.addTempSkill("xiaobai_huqu_used", "roundStart");
 				},
 			};
 		},
 		prompt(links, player) {
-			const suit = player.storage.xiaobai_huqu_suit;
-			return "狐趋：将一张与上张牌同花色（" + get.translation(suit) + "）的牌当【" + get.translation(links[0][2]) + "】使用";
+			const state = lib.xiaobaiHuquState();
+			return "狐趋：将一张与上张牌同花色（" + get.translation(state?.suit) + "）的牌当" + (get.translation(links[0][3]) || "") + "【" + get.translation(links[0][2]) + "】使用";
 		},
 	},
-	group: ["xiaobai_huqu_record"],
+	group: ["xiaobai_huqu_record", "xiaobai_huqu_effect", "xiaobai_huqu_mark"],
+	onremove(player) {
+		player.unmarkSkill("xiaobai_huqu_mark");
+		if (player.hasSkill("xiaobai_huqu_used")) player.removeSkill("xiaobai_huqu_used");
+	},
 	subSkill: {
+		// useCard1 / respond 只触发“刷新”，上一张牌统一从全局历史读；
+		// 不再监听 useCardAfter，避免杀的后结算把先打出的闪覆盖回黑桃。
 		record: {
 			charlotte: true,
 			sub: true,
-			trigger: { global: "useCardAfter" },
+			trigger: { global: ["useCard1", "respond"] },
 			forced: true,
 			popup: false,
 			silent: true,
 			filter(event, player) {
-				return player.isIn() && Boolean(event.card);
+				return player.isIn();
 			},
-			content(event, trigger, player) {
-				const suit = get.suit(trigger.card);
-				const from = trigger.player;
-				if (player.storage.xiaobai_huqu_suit == suit) {
-					player.storage.xiaobai_huqu_count = (player.storage.xiaobai_huqu_count || 0) + 1;
-				} else {
-					player.storage.xiaobai_huqu_suit = suit;
-					player.storage.xiaobai_huqu_count = 1;
+			async content(event, trigger, player) {
+				const state = lib.xiaobaiHuquState();
+				if (!state) {
+					player.unmarkSkill("xiaobai_huqu_mark");
+					return;
 				}
-				player.storage.xiaobai_huqu_from = from;
-				player.updateMarks("xiaobai_huqu");
+				player.markSkill("xiaobai_huqu_mark");
+				game.broadcastAll(
+					(player2, suit2) => {
+						const mark = player2.marks.xiaobai_huqu_mark;
+						if (mark && mark.firstChild) mark.firstChild.innerHTML = get.translation(suit2);
+					},
+					player,
+					state.suit
+				);
 			},
+		},
+		// 结算后的“调整手牌数至X / 令上张牌的使用者摸X张”
+		effect: {
+			charlotte: true,
+			sub: true,
+			trigger: { player: ["useCardAfter", "respondAfter"] },
+			forced: true,
+			popup: false,
+			filter(event, player) {
+				return player.isIn() && Boolean(event.card?.storage?.xiaobai_huqu);
+			},
+			async content(event, trigger, player) {
+				const card = trigger.card;
+				const x = card.storage.xiaobai_huqu_x;
+				const from = card.storage.xiaobai_huqu_from;
+				if (!x) return;
+				const opts = ["调整手牌数至" + x];
+				if (from?.isIn()) {
+					opts.push(from == player ? "摸" + x + "张牌" : "令" + get.translation(from) + "摸" + x + "张牌");
+				}
+				const ctrl = await player
+					.chooseControl(opts)
+					.set("prompt", "狐趋：请选择一项")
+					.set("ai", () => (from?.isIn() && get.attitude(player, from) > 0 ? 1 : 0))
+					.forResult();
+				if (!ctrl?.control) return;
+				if (ctrl.control.startsWith("调整手牌数")) {
+					const now = player.countCards("h");
+					if (now > x) {
+						await player.chooseToDiscard(now - x, "h", true);
+					} else if (now < x) {
+						await player.draw(x - now);
+					}
+				} else if (from?.isIn()) {
+					await from.draw(x);
+				}
+			},
+		},
+		// 标记：字样动态显示花色，markcount 显示连续张数（渐营样式）
+		mark: {
+			charlotte: true,
+			sub: true,
+			intro: {
+				markcount() {
+					return lib.xiaobaiHuquState()?.count || 0;
+				},
+				content() {
+					const state = lib.xiaobaiHuquState();
+					if (!state?.suit) return "暂无连续花色记录。";
+					return "当前连续花色：【" + get.translation(state.suit) + "】×" + (state.count || 0) + "（使用者：" + (state.from ? get.translation(state.from) : "无") + "）";
+				},
+			},
+			onremove(player) {
+				player.unmarkSkill("xiaobai_huqu_mark");
+			},
+		},
+		// addTempSkill 的目标必须真实存在，负责“每轮限一次”
+		used: {
+			charlotte: true,
+			sub: true,
 		},
 	},
 	ai: {
 		order: 5,
+		respondSha: true,
+		respondShan: true,
+		save: true,
+		skillTagFilter(player, tag, arg) {
+			return arg !== "respond";
+		},
 		result: {
 			player: 1,
 		},
@@ -7913,7 +8132,7 @@ xiaobai_jiuzheng: {
 						failed++;
 						continue;
 					}
-					if (!player.canUse(card, null, true, false) || !player.hasUseTarget(card, true, false)) {
+					if (!player.hasUseTarget(card, true, false)) {
 						failed++;
 						continue;
 					}
@@ -7951,7 +8170,7 @@ xiaobai_jixun: {
 		if (!target) return;
 		const res2 = await player
 			.choosePlayerCard(target, "he", 2, true, "羁讯：选择获得其两张牌")
-			.set("ai", (card) => get.value(card))
+			.set("ai", (button) => get.value(button.link))
 			.forResult();
 		if (!res2?.bool || res2.cards?.length != 2) return;
 		const cards = res2.cards.slice();
@@ -8404,6 +8623,9 @@ xiaobai_kanwu: {
 			current = next;
 			const res = await current
 				.chooseCard("he", true, 1, "勘物：你须弃置一张牌")
+				// ⚠️ chooseCard 的 ai 回调参数就是**牌**本身（content.js:7188 → ai.basic.chooseCard，
+				//    basic.js:122），不是 button——写成 button.link 会拿到 undefined，
+				//    崩在 get.value 的 `card._modValue`（小白陆玑勘物实锤）。
 				.set("ai", (card) => 5 - get.value(card))
 				.forResult();
 			if (!res?.cards?.length) break;
@@ -9867,12 +10089,19 @@ xiaobai_lvgu: {
 		const canView3 = ui.cardPile.childNodes.length >= 3;
 		const viewOpts = ["观看牌堆底的一张牌"];
 		if (canView3) viewOpts.push("观看牌堆底的三张牌");
-		const viewPick = await player
-			.chooseControl(viewOpts.concat("cancel2"))
-			.set("prompt", "履骨：选择观看方式")
-			.set("ai", () => (canView3 ? 1 : 0))
-			.forResult();
-		if (!viewPick?.control || viewPick.control == "cancel2") return;
+		let viewPick;
+		if (viewOpts.length === 1) {
+			const go = await player.chooseBool("履骨：是否观看牌堆底的一张牌？").set("ai", () => true).forResult();
+			if (!go?.bool) return;
+			viewPick = { control: viewOpts[0] };
+		} else {
+			viewPick = await player
+				.chooseControl(viewOpts.concat("cancel2"))
+				.set("prompt", "履骨：选择观看方式")
+				.set("ai", () => (canView3 ? 1 : 0))
+				.forResult();
+			if (!viewPick?.control || viewPick.control == "cancel2") return;
+		}
 		const view3 = viewPick.control == "观看牌堆底的三张牌";
 		const n = view3 ? 3 : 1;
 		// peek 牌堆底（不移动）
@@ -11229,6 +11458,12 @@ xiaobai_piyun: {
 	group: ["xiaobai_piyun_record", "xiaobai_piyun_clear"],
 	subSkill: {
 		// 本回合弃置过牌的角色记录
+		// ⚠️ 「弃置过牌的角色」= **执行弃置的人**，不是牌的主人：
+		//   discard / lose 事件的 player 是**被弃置者**（牌的主人），执行弃置的人在 event.discarder
+		//   （discardPlayerCard 里 `next.discarder = player`，content.js:8181-8182；
+		//     discard content 再把它传到 lose 事件上，content.js:10083-10085）。
+		//   例：A 用【过河拆桥】弃置 B 的牌 → discard.player = B、discard.discarder = A，应记录 A。
+		//   没有 discarder 时（自己弃自己的牌）才回退到 player。
 		record: {
 			charlotte: true,
 			sub: true,
@@ -11249,17 +11484,22 @@ xiaobai_piyun: {
 						player.storage.xiaobai_piyun_discarders.push(current);
 					}
 				};
+				// 执行弃置的人：优先 discarder，没有则用 player（自己弃自己的牌）
+				const whoDiscarded = (evt) => evt?.discarder || evt?.player;
 				if (trigger.name == "discard" || trigger.name == "lose") {
-					addDiscarder(trigger.player);
+					addDiscarder(whoDiscarded(trigger));
 				} else if (trigger.name == "loseAsync") {
 					// ⚠️ 只记“实际有牌进弃牌堆”的角色：loseAsync 也承载交换手牌/装备变动等无弃牌的
 					// 批量移动（旧实现 game.countPlayer(addDiscarder) 把全场记入，名单被污染）
 					for (const current of game.filterPlayer()) {
 						const lost = current.getHistory("lose", (evt) => evt.parent == trigger && evt.position == ui.discardPile);
-						if (lost.length) addDiscarder(current);
+						if (lost.length) {
+							// 同样优先取该 lose 事件上的 discarder
+							addDiscarder(lost.map(whoDiscarded).find((cur) => cur?.isIn()) || current);
+						}
 					}
 				} else {
-					addDiscarder(trigger.player);
+					addDiscarder(whoDiscarded(trigger));
 				}
 			},
 		},
@@ -12018,6 +12258,7 @@ xiaobai_renxie: {
 // === 荣哀 ===
 xiaobai_rongai: {
 	audio: 2,
+	direct: true,
 	trigger: { global: "phaseBeginStart" },
 	filter(event, player) {
 		if (event.player == player || !player.isIn()) return false;
@@ -12030,23 +12271,27 @@ xiaobai_rongai: {
 		if (!player.hasSkill("xiaobai_rongai_used1") && hand != 1) options.push("调整至1张");
 		if (!player.hasSkill("xiaobai_rongai_used4") && hand != 4) options.push("调整至4张");
 		if (!options.length) return;
-		const ctrl = await player
-			.chooseControl(options.concat("cancel2"))
-			.set("prompt", "荣哀：将手牌数调整为1或4")
-			.set("ai", () => {
-				const hand = player.countCards("h");
-				const risky = get.attitude(player, _status.currentPhase) < 0; // 敌方阶段：本阶段内挨打会被翻到另一值
-				const can1 = options.includes("调整至1张");
-				const can4 = options.includes("调整至4张");
-				// 敌方阶段：主动调1赌“挨打→阶段结束翻回4”的过牌引擎
-				if (risky && can1) return "调整至1张";
-				// 友方阶段：调4是纯收益；没有4时仅手牌超限才调1卸牌
-				if (can4) return "调整至4张";
-				if (can1 && player.needsToDiscard()) return "调整至1张";
-				return "cancel2";
-			})
-			.forResult();
-		if (!ctrl?.control || ctrl.control == "cancel2") return;
+		const risky = get.attitude(player, _status.currentPhase) < 0;
+		const can1 = options.includes("调整至1张");
+		const can4 = options.includes("调整至4张");
+		let aiChoice = "cancel2";
+		if (risky && can1) aiChoice = "调整至1张";
+		else if (can4) aiChoice = "调整至4张";
+		else if (can1 && player.needsToDiscard()) aiChoice = "调整至1张";
+		let ctrl;
+		if (options.length === 1) {
+			const go = await player.chooseBool(`荣哀：是否将手牌数${options[0]}？`).set("ai", () => aiChoice === options[0]).forResult();
+			if (!go?.bool) return;
+			ctrl = { control: options[0] };
+		} else {
+			ctrl = await player
+				.chooseControl(options.concat("cancel2"))
+				.set("prompt", "荣哀：将手牌数调整为1或4")
+				.set("ai", () => aiChoice)
+				.forResult();
+			if (!ctrl?.control || ctrl.control == "cancel2") return;
+		}
+		player.logSkill("xiaobai_rongai");
 		const target = ctrl.control == "调整至1张" ? 1 : 4;
 		player.addTempSkill(target == 1 ? "xiaobai_rongai_used1" : "xiaobai_rongai_used4", "roundStart");
 		player.storage.xiaobai_rongai_choice = target;
@@ -14379,12 +14624,22 @@ xiaobai_weidang: {
 		if (target.countCards("h") < target.getHandcardLimit()) opts.push("将手牌摸至上限");
 		if (name == "juedou" || target.isDamaged()) opts.push("视为对" + get.translation(player) + "使用【" + (name == "tao" ? "桃" : "决斗") + "】");
 		if (!opts.length) return;
-		const ctrl = await target
-			.chooseControl(opts.concat("cancel2"))
-			.set("prompt", "巍荡：请选择一项")
-			.set("ai", () => (opts[0].startsWith("将手牌") ? 0 : 1))
-			.forResult();
-		if (!ctrl?.control || ctrl.control == "cancel2") return;
+		let ctrl;
+		if (opts.length === 1) {
+			const go = await target
+				.chooseBool(`巍荡：是否${opts[0]}？`)
+				.set("ai", () => opts[0].startsWith("将手牌") || get.attitude(target, player) > 0)
+				.forResult();
+			if (!go?.bool) return;
+			ctrl = { control: opts[0] };
+		} else {
+			ctrl = await target
+				.chooseControl(opts.concat("cancel2"))
+				.set("prompt", "巍荡：请选择一项")
+				.set("ai", () => (opts[0].startsWith("将手牌") ? 0 : 1))
+				.forResult();
+			if (!ctrl?.control || ctrl.control == "cancel2") return;
+		}
 		if (ctrl.control.startsWith("将手牌")) {
 			if (target.countCards("h") < target.getHandcardLimit()) {
 				await target.draw(target.getHandcardLimit() - target.countCards("h"));
@@ -16024,7 +16279,7 @@ xiaobai_xuehan: {
 		// 素材是其装备区内的牌，故用 choosePlayerCard 从对方装备区选
 		const res = await player
 			.choosePlayerCard("e", target, [1, target.countCards("e")], `血扞：将${get.translation(target)}装备区内的若干张牌置于其武将牌上，令此伤害-1`)
-			.set("ai", (card) => 5 - get.value(card))
+			.set("ai", (button) => 5 - get.value(button.link))
 			.forResult();
 		if (!res?.cards?.length) return void (event.result = { bool: false });
 		event.result = { bool: true, cost_data: { cards: res.cards, target } };
@@ -16384,8 +16639,10 @@ xiaobai_yangying: {
 			if (!to?.isIn()) return;
 			const res2 = await player
 				.choosePlayerCard(to, "he", true, 1, "炴营：选择重铸的一张牌")
-				.set("ai", (card) => {
+				.set("ai", (button) => {
 					// 重铸他人基本牌会授予其火攻/火杀反制权：拆别人时避开基本牌；自己的牌无此顾虑
+					// ⚠️ choosePlayerCard 的 ai 参数是 button 对象，取牌用 button.link
+					const card = button.link;
 					const penalty = to != player && get.type(card) == "basic" ? -5 : 0;
 					return penalty + get.value(card);
 				})
@@ -16746,15 +17003,22 @@ xiaobai_yaozheng: {
 				const count = player.storage.xiaobai_yaozheng_count;
 				const opts = [];
 				for (let i = 1; i <= count; i++) opts.push(get.cnNumber(i) + "张");
-				const ctrl = await player
-					.chooseControl(opts.concat("cancel2"))
-					.set("prompt", "爻证：你可以卜算至多" + count + "张牌")
-					// 卜算 = 观星式摆牌，纯收益；未用完的额度本轮结束会自动清空
-					// （xiaobai_yaozheng_end 会 `chooseToGuanxing(剩余)`），所以留着不攒。
-					// 准备阶段是**摸牌前**，此刻卜算能直接决定接下来摸什么 → 取最大张数。
-					.set("ai", () => opts[opts.length - 1])
-					.forResult();
-				if (!ctrl?.control || ctrl.control == "cancel2") return;
+				let ctrl;
+				if (opts.length === 1) {
+					const go = await player.chooseBool("爻证：是否卜算一张牌？").set("ai", () => true).forResult();
+					if (!go?.bool) return;
+					ctrl = { control: opts[0] };
+				} else {
+					ctrl = await player
+						.chooseControl(opts.concat("cancel2"))
+						.set("prompt", "爻证：你可以卜算至多" + count + "张牌")
+						// 卜算 = 观星式摆牌，纯收益；未用完的额度本轮结束会自动清空
+						// （xiaobai_yaozheng_end 会 `chooseToGuanxing(剩余)`），所以留着不攒。
+						// 准备阶段是**摸牌前**，此刻卜算能直接决定接下来摸什么 → 取最大张数。
+						.set("ai", () => opts[opts.length - 1])
+						.forResult();
+					if (!ctrl?.control || ctrl.control == "cancel2") return;
+				}
 				const num = opts.indexOf(ctrl.control) + 1;
 				player.storage.xiaobai_yaozheng_count -= num;
 				player.updateMarks("xiaobai_yaozheng");
@@ -16838,21 +17102,13 @@ xiaobai_yaozheng: {
 	},
 },
 // === 倚阀 ===
-// 倚阀
+// 倚阀：荀恺手牌数为全场唯一众数时，同手牌数的其他角色与其可以互用【桃】/装备牌；
+// 不同手牌数的角色与其互相造成伤害时 +1。
 xiaobai_yifa: {
 	audio: 2,
 	locked: true,
-	// 荀恺手牌数为全场唯一众数
-	mod: {
-		// 相同分支：荀恺用【桃】/装备牌时可指定手牌数相同的其他角色（桃无视"仅受伤"限制的近似：保留 isDamaged 判定）
-		targetEnabledx(card, player, target) {
-			if (!lib.skill.xiaobai_yifa.uniqueMode(player)) return;
-			if (target == player || target.countCards('h') != player.countCards('h')) return;
-			const name = get.name(card, player);
-			if (name == 'tao' && target.isDamaged()) return true;
-			if (get.type(card, player) == 'equip' && target.canEquip(card, true)) return true;
-		},
-	},
+	global: "xiaobai_yifa_g",
+	// 不同分支：彼此伤害 +1
 	trigger: { global: "damageBegin2" },
 	forced: true,
 	popup: false,
@@ -16860,7 +17116,6 @@ xiaobai_yifa: {
 	filter(event, player) {
 		if (!player.isIn() || event.num <= 0) return false;
 		if (!lib.skill.xiaobai_yifa.uniqueMode(player)) return false;
-		// 你们彼此之间：source/to 一方是荀恺，另一方手牌数与荀恺不同
 		const source = event.source;
 		const to = event.player;
 		if (!source?.isIn() || !to?.isIn()) return false;
@@ -16872,10 +17127,28 @@ xiaobai_yifa: {
 		trigger.num++;
 		game.log("倚阀：此伤害+1");
 	},
-	group: ["xiaobai_yifa_draw"],
+	group: ["xiaobai_yifa_draw", "xiaobai_yifa_mark"],
+	onremove(player) {
+		player.unmarkSkill("xiaobai_yifa_mark");
+	},
+	uniqueMode(player, override) {
+		// 手牌数的众数唯一，且荀恺的手牌数就是那个唯一众数
+		const counts = {};
+		game.countPlayer((current) => {
+			const n = override?.[current.playerid] ?? current.countCards("h");
+			counts[n] = (counts[n] || 0) + 1;
+		});
+		const my = override?.[player.playerid] ?? player.countCards("h");
+		const myCount = counts[my] || 0;
+		if (myCount < 2) return false;
+		for (const n in counts) {
+			if (Number(n) !== my && counts[n] >= myCount) return false;
+		}
+		return true;
+	},
 	subSkill: {
+		// 同分支：手牌数相同的其他角色与荀恺互用【桃】/装备牌后，双方各摸一张
 		draw: {
-			// 相同分支：手牌数与荀恺相同的其他角色用【桃】或装备牌指定荀恺（或荀恺用其指定对方）后，各摸一张牌
 			charlotte: true,
 			sub: true,
 			name: "倚阀",
@@ -16884,17 +17157,22 @@ xiaobai_yifa: {
 			popup: false,
 			silent: true,
 			filter(event, player) {
-				if (!lib.skill.xiaobai_yifa.uniqueMode(player)) return false;
 				const card = event.card;
-				const name = get.name(card, event.player);
-				if (name != "tao" && get.type(card, event.player) != "equip") return false;
-				// 使用者与目标之一为荀恺，另一者手牌数与荀恺相同
 				const user = event.player;
 				const to = event.target;
-				if (user == to) return false;
-				if (user == player && to != player && to.countCards("h") == player.countCards("h")) return true;
-				if (to == player && user != player && user.countCards("h") == player.countCards("h")) return true;
-				return false;
+				if (!card || !user || !to || user == to) return false;
+				const name = get.name(card, user);
+				const type = get.type(card, user);
+				if (name != "tao" && type != "equip") return false;
+				if (type == "equip" && !to.canEquip(card, true)) return false;
+				if (name == "tao" && !to.isDamaged()) return false;
+				const owner = [user, to].find((cur) => cur.hasSkill("xiaobai_yifa") && cur.isIn());
+				if (!owner) return false;
+				// 牌已离手：用“使用前手牌数”判同数，而不是当前手牌数
+				const userPre = user.countCards("h") + (event.cards?.length || 0);
+				const targetPre = to.countCards("h");
+				if (userPre != targetPre) return false;
+				return lib.skill.xiaobai_yifa.uniqueMode(owner, { [user.playerid]: userPre });
 			},
 			content(event, trigger, player) {
 				const user = trigger.player;
@@ -16903,19 +17181,68 @@ xiaobai_yifa: {
 				if (to.isIn()) to.draw(1);
 			},
 		},
-	},
-	uniqueMode(player) {
-		// 荀恺手牌数是否为全场唯一众数
-		const counts = {};
-		game.countPlayer((current) => {
-			const n = current.countCards("h");
-			counts[n] = (counts[n] || 0) + 1;
-		});
-		let max = 0;
-		for (const n in counts) max = Math.max(max, counts[n]);
-		if (max < 2) return false;
-		const myCount = counts[player.countCards("h")] || 0;
-		return myCount == max;
+		// 同分支的目标放行 + 装备牌强制真正选一次目标（参考枉恶）
+		g: {
+			charlotte: true,
+			sub: true,
+			mod: {
+				targetEnabled(card, player, target) {
+					if (!card || !player || !target || player == target) return;
+					const name = get.name(card, player);
+					const type = get.type(card, player);
+					if (name != "tao" && type != "equip") return;
+					const owner = [player, target].find((cur) => cur.hasSkill("xiaobai_yifa") && cur.isIn() && lib.skill.xiaobai_yifa.uniqueMode(cur));
+					if (!owner) return;
+					if (player.countCards("h") != owner.countCards("h") || target.countCards("h") != owner.countCards("h")) return;
+					if (type == "equip") {
+						if (target.canEquip(card, true)) return true;
+						return;
+					}
+					if (name == "tao" && target.isDamaged()) return true;
+				},
+				selectTarget(card, player, range) {
+					if (!card || get.type(card) != "equip" || range[1] != -1) return;
+					const evt = get.event();
+					if (!evt || !["chooseToUse", "chooseToRespond", "useCard", "chooseUseTarget"].includes(evt.name)) return;
+					const owner = game.filterPlayer((cur) => cur.hasSkill("xiaobai_yifa") && cur.isIn() && lib.skill.xiaobai_yifa.uniqueMode(cur)).find((cur) => cur == player || cur.countCards("h") == player.countCards("h"));
+					if (!owner || player.countCards("h") != owner.countCards("h")) return;
+					const hasOther = game.hasPlayer((cur) => cur != player && cur.isIn() && cur.countCards("h") == owner.countCards("h") && cur.canEquip(card, true));
+					if (!hasOther) return;
+					range[0] = 1;
+					range[1] = 1;
+				},
+			},
+		},
+		// 「阀」标记：唯一众数时出现，否则消失；悬浮列出同数/不同数角色
+		mark: {
+			charlotte: true,
+			sub: true,
+			trigger: { global: ["gameStart", "gainAfter", "loseAfter", "dieAfter"] },
+			forced: true,
+			popup: false,
+			silent: true,
+			filter(event, player) {
+				return player.isIn();
+			},
+			content(event, trigger, player) {
+				lib.xiaobaiYifaRefreshMark(player);
+			},
+			init(player) {
+				lib.xiaobaiYifaRefreshMark(player);
+			},
+			onremove(player) {
+				player.unmarkSkill("xiaobai_yifa_mark");
+			},
+			intro: {
+				name: "倚阀",
+				content(storage, player) {
+					const same = game.filterPlayer((cur) => cur != player && cur.isIn() && cur.countCards("h") == player.countCards("h"));
+					const diff = game.filterPlayer((cur) => cur != player && cur.isIn() && cur.countCards("h") != player.countCards("h"));
+					const names = (list) => (list.length ? list.map((cur) => get.translation(cur)).join("、") : "无");
+					return `当前手牌数：${player.countCards("h")}（唯一众数）<br>可互用【桃】/装备（桃需目标已受伤）：${names(same)}<br>与你互相伤害+1：${names(diff)}`;
+				},
+			},
+		},
 	},
 	ai: {
 		result: {
@@ -17614,7 +17941,9 @@ xiaobai_yongshi1: {
 		const ctrl = await target
 			.chooseControl(["使用此牌（额外结算一次）", "弃置此牌（保留咏史）"])
 			.set("prompt", "咏史：选择对" + get.translation(card) + "的处理")
-			.set("ai", () => (target.canUse(card, null, true, false) ? 0 : 1))
+			// canUse 的第 2 参是目标玩家，传 null 会让 targetInRange 里 `to.hasSkill` 抛 TypeError；
+			// 「是否存在可对目标」用 hasUseTarget（内部自行遍历 game.hasPlayer2）
+			.set("ai", () => (target.hasUseTarget(card) ? 0 : 1))
 			.forResult();
 		if (ctrl?.control == "使用此牌（额外结算一次）") {
 			const useRes = await target.chooseUseTarget(card, "咏史：请使用此牌（将额外结算一次）", false).set("addCount", false).forResult();
@@ -17690,7 +18019,7 @@ xiaobai_yongshi_holder: {
 		const ctrl = await target
 			.chooseControl(["使用此牌（额外结算一次）", "弃置此牌（保留咏史）"])
 			.set("prompt", "咏史：选择对" + get.translation(card) + "的处理")
-			.set("ai", () => (target.canUse(card, null, true, false) && get.name(card) != "tao" ? 0 : 1))
+			.set("ai", () => (target.hasUseTarget(card) && get.name(card) != "tao" ? 0 : 1))
 			.forResult();
 		if (ctrl?.control == "使用此牌（额外结算一次）") {
 			const useRes = await target.chooseUseTarget(card, "咏史：请使用此牌（将额外结算一次）", false).set("addCount", false).forResult();
@@ -19046,7 +19375,7 @@ xiaobai_zhoubi: {
 					const lastNum = player.storage.xiaobai_zhoubi_num ?? 0;
 					const result = await player
 						.choosePlayerCard(phase, "he", true, `骤笔：弃置${get.translation(phase)}一张牌`)
-						.set("ai", card => get.value(card, phase))
+						.set("ai", (button) => get.value(button.link, phase))
 						.forResult();
 					if (!result?.bool || !result.cards?.length) {
 						event.result.bool = false;
@@ -20304,6 +20633,8 @@ xiaobai_zuocui: {
 
 // ===== StepCompiler 可见性：编译后的回调（content/cost/precontent/onuse）里只能用引擎注入的名字，
 // 模块作用域的函数/import 全部丢失，所以这里统一挂到 lib 上，回调里写 lib.xxx。
+lib.xiaobaiYifaRefreshMark = xiaobaiYifaRefreshMark;
+lib.xiaobaiHuquState = xiaobaiHuquState;
 lib.xiaobaiBowenX = xiaobaiBowenX;
 lib.xiaobaiBoyiCan = xiaobaiBoyiCan;
 lib.xiaobaiChangheNames = xiaobaiChangheNames;

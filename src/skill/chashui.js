@@ -118,9 +118,9 @@ const chashui_chenglie = {
 		player.logSkill("chashui_chenglie", result.targets[1]);
 		// targets = [失去牌者, 获得牌者]；回血给获得牌的角色
 		const gainer = result.targets[1];
-		// 原型 chenglie_active.lua:32-39 有 `target:isWounded()` 守卫：满血角色不回复，
+		// 原型 chenglie_active.lua:32-39 有 `target:isWounded()` 守卫（引擎对应 isDamaged）：满血角色不回复，
 		// 否则会白发一条「回复体力」日志并让「回复过体力」类监听误判
-		if (gainer?.isIn() && gainer.isWounded()) await gainer.recover();
+		if (gainer?.isIn() && gainer.isDamaged()) await gainer.recover();
 	},
 	ai: {
 		expose: 0.2,
@@ -1941,17 +1941,20 @@ const chashui_ranjiang = {
 	},
 	position: "e",
 	selectCard: 1,
-	viewAs: { name: "sha", nature: "fire", isCard: true },
+	// 无次数限制的关键：storage 标记**写进 viewAs 本体**（同 olxianzhu:3753-3760）。
+	// 这样 chooseToUse 阶段 `get.autoViewAs(info.viewAs, "unsure")` 生成的候选 vcard 天生带
+	// `storage.chashui_ranjiang`，mod.cardUsable 在**预选阶段**就能判到并返回 Infinity（无次数限制）；
+	// 反之若只在 precontent 事后打标记，预选时 vcard 上没有标记 → 次数为 0 时该牌被过滤掉，
+	// 表现为「不计次数但仍受次数上限约束」（原实现的 bug）。
+	viewAs: { name: "sha", nature: "fire", isCard: true, storage: { chashui_ranjiang: true } },
 	filterTarget(card, player, target) {
 		// 无距离限制：第三参 false 忽略距离（选目标阶段就要放开，precontent 在选目标之后跑不到）
 		return player.canUse(card, target, false);
 	},
 	precontent(event, trigger, player) {
-		// 无次数：经 useResult 的 _apply_args 通道传给 useCard（player.js:7365-7368），不占【杀】次数
-		event.result._apply_args = { addCount: false };
-		// 本技能印的火杀打上标记，供 mod.cardUsable 与 _miss 判定
-		const vcard = event.result.card;
-		if (vcard) vcard.storage = { ...(vcard.storage || {}), chashui_ranjiang: true };
+		// 「无次数限制」由 mod.cardUsable 对带 storage 标记的牌返回 Infinity 实现（预选/使用两阶段都生效）。
+		// 这里**不再**设 addCount:false —— 那是「不计入次数」的语义（只是不扣次数、仍受次数上限约束），
+		// 与描述「无次数限制」不符。storage 标记已随 viewAs 下发，无需在此补打。
 	},
 	// viewAs 技能被 useSkill 路由兜底（坑-清单:33）
 	content() {},
@@ -4669,7 +4672,7 @@ const chashui_lianhePlan = defineSkill({
 		if (!source) return;
 		const result = await player
 			.choosePlayerCard(source, true, "h", `连壑：选择${get.translation(source)}的一张手牌当【决斗】使用`)
-			.set("ai", (card) => 6 - get.value(card))
+			.set("ai", (button) => 6 - get.value(button.link))
 			.forResult();
 		if (!result.bool || !result.cards || !result.cards.length) return;
 		const card = result.cards[0];
@@ -7059,15 +7062,25 @@ lib.chashuiSouliu = async (player) => {
 	}
 	if (mod <= 0) return;
 	// 可令一名角色摸至多 X 张（X 用交换后重算的 mod，与原型一致）
-	const draw = await player
-		.chooseControl(["cancel2", ...Array.from({ length: mod }, (_, i) => i + 1).map((num) => `${num}张`)])
-		.set("prompt", "飕飗：可令一名角色摸至多" + get.cnNumber(mod) + "张牌")
-		.set("ai", () => {
-			// 有友方（含自己）才摸，保守取最小数
-			const friendly = game.hasPlayer((current) => get.attitude(player, current) > 0);
-			return friendly ? "1张" : "cancel2";
-		})
-		.forResult();
+	let draw;
+	if (mod === 1) {
+		const go = await player
+			.chooseBool("飕飗：是否令一名角色摸一张牌？")
+			.set("ai", () => game.hasPlayer((current) => get.attitude(player, current) > 0))
+			.forResult();
+		if (!go?.bool) return;
+		draw = { control: "1张" };
+	} else {
+		draw = await player
+			.chooseControl(["cancel2", ...Array.from({ length: mod }, (_, i) => i + 1).map((num) => `${num}张`)])
+			.set("prompt", "飕飗：可令一名角色摸至多" + get.cnNumber(mod) + "张牌")
+			.set("ai", () => {
+				// 有友方（含自己）才摸，保守取最小数
+				const friendly = game.hasPlayer((current) => get.attitude(player, current) > 0);
+				return friendly ? "1张" : "cancel2";
+			})
+			.forResult();
+	}
 	if (!draw?.control || draw.control == "cancel2") return;
 	const num = Number.parseInt(draw.control, 10) || 0;
 	if (num <= 0) return;
@@ -7739,11 +7752,14 @@ const chashui_lianxiuPlan = defineSkill({
 		// 该阶段的正常内容改为本技能的效果
 		trigger.cancel();
 		if (!player.isIn()) return;
-		const cards = await player
-			.chooseCard("h", [0, Infinity], "炼修：可以重铸任意张手牌")
-			.set("ai", (card) => (get.value(card) < 4 ? 1 : -1))
-			.forResult();
-		if (cards.bool && cards.cards?.length) await player.recast(cards.cards);
+		// 「重铸任意张手牌」是可选步骤；手牌区没有牌时无事可重铸，直接跳过询问（不必弹空选择框）
+		if (player.countCards("h") > 0) {
+			const cards = await player
+				.chooseCard("h", [0, Infinity], "炼修：可以重铸任意张手牌")
+				.set("ai", (card) => (get.value(card) < 4 ? 1 : -1))
+				.forResult();
+			if (cards.bool && cards.cards?.length) await player.recast(cards.cards);
+		}
 		if (!player.isIn()) return;
 		// 不能与本回合使用的上一张牌类型相同
 		const last = player
@@ -8983,22 +8999,25 @@ const chashui_zhaofu_eff = {
 	charlotte: true,
 	forced: true,
 	mark: true,
+	// 「其不可响应吴势力角色对其使用的牌」——原生统一口径是把该目标塞进 useCard 事件的
+	// directHit 数组，由引擎逐目标短路整个响应链（杀/决斗/南蛮/万箭的响应询问都在
+	// `if (!event.directHit)` 之前就跳过，card/standard.js:155/1252/2026 等），
+	// 同时无懈窗也自动关闭（card/standard.js:4190 `trigger.getParent().directHit.includes(current)`）。
+	// 挂在本技能（目标）身上、时机选 useCardToPlayered 是原生同款：
+	// 糖果 tangguo collab.js:1320、乱群 luanqun mobile.js:17298。
+	// ⚠️ 不要再写成 mod.cardRespondable：那条链只管「打出」窗，且拿不到稳定的发起方。
+	trigger: { target: "useCardToPlayered" },
+	filter(event, player) {
+		return event.player != player && event.player.group == "wu" && event.player.isIn();
+	},
+	logTarget: "player",
+	async content(event, trigger, player) {
+		if (!Array.isArray(trigger.directHit)) trigger.directHit = [];
+		trigger.directHit.add(player);
+		game.log(trigger.card, "不可被", player, "响应");
+	},
 	intro: {
 		content: "直到你下次重置前，吴势力角色对你使用牌无次数限制，且你不能响应。",
-	},
-	mod: {
-		// mod 回调只会收到 (card, player)，第三个形参其实是当前值 "unchanged"
-		// （`noname/library/index.js:10827` `game.checkMod(card2, player, "unchanged", "cardRespondable", player)`）
-		// ⇒ 事件必须从 get.event() 取（AGENTS.md §预检类回调）。
-		cardRespondable(card, player) {
-			const evt = get.event();
-			if (!evt || evt.name != "chooseToRespond") return;
-			// 「谁在使用这张牌」与引擎 lib.filter.cardRespondable 同源：事件父链的 player
-			// （`noname/library/index.js:10814` `const source = event.getParent()?.player;`）
-			const source = evt.getParent()?.player;
-			if (!source || source == player) return;
-			if (source.group == "wu") return false;
-		},
 	},
 	group: ["chashui_zhaofu_mount"],
 	// 挂载全局子技能（原生同款：表召 jsrgbiaozhao 的 `global: "jsrgbiaozhao_global"`，
@@ -10139,12 +10158,71 @@ lib.chashuiYouseBasicNames = function (player) {
 	const used = player
 		.getHistory("useCard", (evt) => get.type(evt.card, null, false) == "basic")
 		.map((evt) => evt.card.name);
-	return Object.keys(lib.card).filter((name) => {
+	// 只能印当前牌堆真正启用的基本牌：lib.card 是全量定义（含未启用扩展包），lib.inpile 才是本局牌堆。
+	const pool = lib.inpile?.length ? lib.inpile : Object.keys(lib.card);
+	return [...new Set(pool)].filter((name) => {
 		const info = lib.card[name];
 		if (!info || info.type != "basic") return false;
 		if (used.includes(name)) return false;
 		return player.hasUseTarget({ name: name, isCard: true }, true, false);
 	});
+};
+lib.chashuiYouseSuit = function (card, player) {
+	const suit = get.suit(card, player);
+	return ["spade", "heart", "club", "diamond"].includes(suit) ? suit : null;
+};
+// 按当前回合角色敌/友，为「弃置/交给三张牌」挑牌：
+// helpful=true → 尽量凑“三张同花色”或“三张互不相同”；false → 尽量避开这两个条件。
+lib.chashuiYouseAiPick = function (player, cards, helpful) {
+	const valid = cards.filter((card) => lib.chashuiYouseSuit(card, player));
+	const byValue = (arr) => arr.slice().sort((a, b) => get.value(a, player) - get.value(b, player));
+	const total = (arr) => arr.reduce((sum, card) => sum + get.value(card, player), 0);
+	const fallback = () => byValue(cards).slice(0, 3);
+	const groups = new Map();
+	for (const card of valid) {
+		const suit = lib.chashuiYouseSuit(card, player);
+		if (!groups.has(suit)) groups.set(suit, []);
+		groups.get(suit).push(card);
+	}
+	const keys = [...groups.keys()];
+	if (!helpful && cards.length >= 3) {
+		const invalid = cards.find((card) => !lib.chashuiYouseSuit(card, player));
+		if (invalid) return [invalid, ...byValue(cards.filter((card) => card !== invalid)).slice(0, 2)];
+	}
+	if (helpful) {
+		const candidates = [];
+		for (const arr of groups.values()) {
+			if (arr.length >= 3) candidates.push(byValue(arr).slice(0, 3));
+		}
+		for (let i = 0; i < keys.length; i++) {
+			for (let j = i + 1; j < keys.length; j++) {
+				for (let k = j + 1; k < keys.length; k++) {
+					candidates.push([byValue(groups.get(keys[i]))[0], byValue(groups.get(keys[j]))[0], byValue(groups.get(keys[k]))[0]]);
+				}
+			}
+		}
+		if (candidates.length) {
+			candidates.sort((a, b) => total(a) - total(b));
+			return candidates[0];
+		}
+		return fallback();
+	}
+	// 敌方：两张同花色 + 一张异花色（既非全同也非全异）
+	const candidates = [];
+	for (const suit of keys) {
+		const same = byValue(groups.get(suit));
+		if (same.length < 2) continue;
+		for (const other of keys) {
+			if (other === suit) continue;
+			const card = byValue(groups.get(other))[0];
+			if (card) candidates.push([same[0], same[1], card]);
+		}
+	}
+	if (candidates.length) {
+		candidates.sort((a, b) => total(a) - total(b));
+		return candidates[0];
+	}
+	return fallback();
 };
 const chashui_youse = {
 	audio: 2,
@@ -10155,14 +10233,10 @@ const chashui_youse = {
 	},
 	logTarget: "player",
 	async cost(event, trigger, player) {
+		const current = trigger.player;
 		const result = await player
 			.chooseBool("忧色：是否摸三张牌并" + (player.storage.chashui_youse_modified ? "正面向上交给当前回合角色三张牌" : "弃置三张牌") + "？")
-			.set("ai", () => {
-				const current = get.event().trigger?.player;
-				const modified = player.storage.chashui_youse_modified;
-				if (modified) return current && get.attitude(player, current) > 0 ? 1 : -1;
-				return 1;
-			})
+			.set("ai", () => Boolean(current && get.attitude(player, current) > 0))
 			.forResult();
 		event.result = { bool: result.bool };
 	},
@@ -10170,22 +10244,31 @@ const chashui_youse = {
 		const current = trigger.player;
 		await player.draw(3);
 		if (player.isDead()) return;
+		// 队友：尽量凑“三同花色/三互不相同”；敌人：不发动，万一流入此处也尽量避开条件。
+		const helpful = Boolean(current && get.attitude(player, current) > 0);
+		const want = lib.chashuiYouseAiPick(player, player.getCards("he"), helpful);
+		const ai = (card) => {
+			const index = want.indexOf(card);
+			if (index >= 0) return 100 - index;
+			return -get.value(card, player);
+		};
 		let cards;
 		if (player.storage.chashui_youse_modified) {
-			const res = await player.chooseCard("he", "忧色：请正面向上交给" + get.translation(current) + "三张牌", 3, true).forResult();
+			const res = await player.chooseCard("he", "忧色：请正面向上交给" + get.translation(current) + "三张牌", 3, true).set("ai", ai).forResult();
 			if (!res.bool || !res.cards?.length) return;
 			cards = res.cards;
 			if (current.isIn()) await player.give(cards, current, true);
 		} else {
-			const res = await player.chooseToDiscard("忧色：请弃置三张牌", 3, "he", true).forResult();
+			const res = await player.chooseToDiscard("忧色：请弃置三张牌", 3, "he", true).set("ai", ai).forResult();
 			cards = res.cards || [];
 		}
-		// 花色判定：均相同 → 该花色；均不同 → 未出现的第 4 种
+		// 花色判定：均相同 → 该花色；均不同 → 未出现的第 4 种（无花色的牌不参与）
 		let suit = null;
 		if (cards.length == 3) {
-			const suits = cards.map((card) => get.suit(card, player));
-			if (suits[0] == suits[1] && suits[1] == suits[2]) suit = suits[0];
-			else if (new Set(suits).size == 3) {
+			const suits = cards.map((card) => lib.chashuiYouseSuit(card, player));
+			const valid = suits.every(Boolean);
+			if (valid && suits[0] == suits[1] && suits[1] == suits[2]) suit = suits[0];
+			else if (valid && new Set(suits).size == 3) {
 				suit = ["club", "spade", "heart", "diamond"].find((s) => !suits.includes(s));
 			}
 		}
@@ -10803,7 +10886,10 @@ const chashui_koushou = {
 			if (res.bool && res.cards?.length) {
 				const card = res.cards[0];
 				const vcard = get.autoViewAs({ name: "juedou", isCard: true }, [card]);
-				const useEvt = t.useCard(vcard, [card], player, false, "chashui_koushou_a");
+				// 不要传假的 skill 名（如 "chashui_koushou_a"）：useCard 第 5 参会被写成 event.skill，
+				// 而 lib.skill 里没有这个 id，content.js:9153 读 lib.skill[event.skill].log 会因 undefined 崩溃。
+				// 这里用 addCount:false 表示不算次数即可（第 4 参 false 已等同 next.addCount=false）。
+				const useEvt = t.useCard(vcard, [card], player, false);
 				useEvt.addCount = false;
 				await useEvt;
 				break;
@@ -12002,7 +12088,7 @@ const chashui_yishang = {
 // —— 贾午 · 窃香 ——
 // 「出现了伤害牌」的判定集 = 弃置的花色牌 + 目标获得的牌；「恰出现一张♣牌」→ 本阶段结束时
 // 可对其发动窥帘（player.when(阶段名+"After") 一次性监听）。
-const chashui_kuilian_execute = (player, target, free) => {
+const chashui_kuilian_execute = (player, target) => {
 	// 窥帘执行体（cost/content/窃香联动共用）：返回 Promise<是否执行>
 	return (async () => {
 		const diff = player.countCards("h") - target.countCards("h");
@@ -12014,17 +12100,16 @@ const chashui_kuilian_execute = (player, target, free) => {
 		if (diff == 1 && player.countCards("h") > 0) options.push("使用一张以你自己为目标的牌");
 		if (diff == -(usedCount + 1)) options.push("摸" + (usedCount + 1) + "张牌");
 		if (!options.length) return false;
-		const prompt = free ? "窥帘：是否对" + get.translation(target) + "发动？" : "窥帘：请选择一项（执行后你与其手牌数相等）";
+		const action = options[0];
 		const choice = await player
-			.chooseControl(options, free)
-			.set("prompt", prompt)
+			.chooseBool(`窥帘：是否${action}？`)
 			.set("prompt2", "当前你" + player.countCards("h") + "张、其" + target.countCards("h") + "张")
-			.set("ai", () => 0)
+			.set("ai", () => true)
 			.forResult();
-		if (!choice || !choice.control) return false;
-		if (choice.control == "观看其手牌") {
+		if (!choice?.bool) return false;
+		if (action == "观看其手牌") {
 			await player.viewCards("窥帘：观看" + get.translation(target) + "的手牌", target.getCards("h"));
-		} else if (choice.control == "使用一张以你自己为目标的牌") {
+		} else if (action == "使用一张以你自己为目标的牌") {
 			const useRes = await player.chooseToUse(function (card, player2, event2) {
 				return lib.filter.filterCard.apply(this, arguments);
 			}, "窥帘：使用一张以你自己为目标的牌")
@@ -12055,7 +12140,7 @@ const chashui_kuilian_extra = {
 	async content(event, trigger, player) {
 		const d = player.storage.chashui_kuilian_extra;
 		delete player.storage.chashui_kuilian_extra;
-		await lib.chashuiKuilianExecute(player, d.target, true);
+		await lib.chashuiKuilianExecute(player, d.target);
 	},
 };
 
@@ -12089,16 +12174,15 @@ const chashui_kuilian = {
 			return;
 		}
 		const choice = await player
-			.chooseControl(options)
-			.set("prompt", "窥帘：请选择一项（执行后你与其手牌数相等）")
+			.chooseBool(`窥帘：是否${options[0]}？`)
 			.set("prompt2", "当前你" + player.countCards("h") + "张、" + get.translation(target) + target.countCards("h") + "张")
-			.set("ai", () => 0)
+			.set("ai", () => true)
 			.forResult();
-		if (!choice?.control) {
+		if (!choice?.bool) {
 			event.result = { bool: false };
 			return;
 		}
-		event.result = { bool: true, cost_data: { choice: choice.control, count: used + 1 } };
+		event.result = { bool: true, cost_data: { choice: options[0], count: used + 1 } };
 	},
 	async content(event, trigger, player) {
 		const target = trigger.player;

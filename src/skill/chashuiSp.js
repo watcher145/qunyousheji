@@ -901,12 +901,20 @@ const suofuPlan = defineSkill({
 		const choices = [];
 		if (!player.isLinked()) choices.push("横置");
 		if (player.group !== "wei") choices.push("变更势力至魏");
-		const result = await player
-			.chooseControl(choices.concat(["cancel2"]))
-			.set("prompt", "索缚：选择一项，然后摸两张牌")
-			.set("ai", () => (player.hp <= 1 ? "cancel2" : (player.countCards("h") < 3 ? choices[0] : "cancel2")))
-			.forResult();
-		if (!result?.control || result.control === "cancel2") return;
+		const ai = player.hp > 1 && player.countCards("h") < 3;
+		let result;
+		if (choices.length === 1) {
+			const go = await player.chooseBool(`索缚：是否${choices[0]}，然后摸两张牌？`).set("ai", () => ai).forResult();
+			if (!go?.bool) return;
+			result = { control: choices[0] };
+		} else {
+			result = await player
+				.chooseControl(choices.concat(["cancel2"]))
+				.set("prompt", "索缚：选择一项，然后摸两张牌")
+				.set("ai", () => (ai ? choices[0] : "cancel2"))
+				.forResult();
+			if (!result?.control || result.control === "cancel2") return;
+		}
 		event.result = { bool: true, cost_data: { choice: result.control } };
 	},
 	async content(event, trigger, player) {

@@ -1,6 +1,6 @@
 import { lib, game, get, _status } from "noname";
 import dynamicTranslates from "./translate/dynamicTranslate.js";
-import { getXiaobaiPack, getChashuiPack } from "./package.js";
+import { getXiaobaiPack, getChashuiPack, getThreedPack, getThreedGuozhanPack } from "./package.js";
 import { qunyou_longwei_tagFilter } from "./skill/sanshe.js";
 import { qunyou_clearVisiblePile, qunyou_getVisiblePileTop, qunyou_hasVisiblePile, qunyou_isPileCardVisible, qunyou_markPileVisible } from "./skill/visiblePile.js";
 
@@ -441,4 +441,11 @@ export function precontent() {
 
 	// 茶水贤设：同构的第二个独立大包（小包表 chashuiSort / getChashuiPack 都在 package.js）
 	game.import("character", getChashuiPack());
+
+	// 3D吧赛：同构的第三个独立大包（小包表 threedSort / getThreedPack 都在 package.js）
+	game.import("character", getThreedPack());
+	// 16J 国战将另用隐藏过滤包登记 onlyguozhan；主 3D 包不整体进入国战过滤。
+	const threedGuozhanPack = getThreedGuozhanPack();
+	game.import("character", threedGuozhanPack);
+	lib.characterGuozhanFilter.add(threedGuozhanPack.name);
 }

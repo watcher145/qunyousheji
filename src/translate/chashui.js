@@ -197,9 +197,11 @@ export const chashuiTranslate = {
 	chashui_liaoge_info: "其他角色回合开始时，你可将一张牌扣置于武将牌上，并于回合结束时展示之。若此牌为黑色/红色且本回合有/没有角色使用过【杀】，你获得此牌并摸一张牌，否则你弃置之。",
 	chashui_lieyi: "烈义",
 	chashui_lieyi_info:
-		"限定技，当一名其他角色于醉酒状态结束回合时，你可以重置“忧色”并将“弃置”修改为“正面向上交给当前回合角色”，令当前回合角色执行一个额外回合，此回合结束时，若其没有杀死过角色，你死亡。",
+		`限定技，当一名其他角色于醉酒状态结束回合时，你可以重置“${get.poptip("chashui_youse")}”并将“弃置”修改为“正面向上交给当前回合角色”，令当前回合角色执行一个额外回合，此回合结束时，若其没有杀死过角色，你死亡。`,
 	chashui_lieyi_watch: "烈义",
 	chashui_linrong: "麟荣",
+	// 牌 gaintag 条目（呈现标准第一节：gaintag 必有 name，键名须与 gaintag 完全一致）
+	eternal_chashui_linrong: "麟荣",
 	chashui_linrong_info:
 		"锁定技，你的前三个回合结束时，你摸两张牌并展示这些牌，若你已受伤，你因此展示过的牌视为只能指定你为目标的【桃】。",
 	chashui_liutan: "流谈",
@@ -243,7 +245,7 @@ export const chashuiTranslate = {
 	chashui_qiexiang: "窃香",
 	chashui_qiexiang_disabled: "窃香",
 	chashui_qiexiang_info:
-		"你使用基本牌指定唯一目标后，可以指定一种花色，若其有此花色的手牌，其弃置之并获得本回合进入弃牌堆中的一张牌。若以上流程：出现了伤害牌，你获得之并令此技能本轮失效；恰出现一张♣牌，你可以于本阶段结束时对其发动“窥帘”。",
+		`你使用基本牌指定唯一目标后，可以指定一种花色，若其有此花色的手牌，其弃置之并获得本回合进入弃牌堆中的一张牌。若以上流程：出现了伤害牌，你获得之并令此技能本轮失效；恰出现一张♣牌，你可以于本阶段结束时对其发动${get.poptip("chashui_kuilian")}。`,
 	chashui_qisang: "乞丧",
 	chashui_qisang_info: "限定技，其他角色死亡时，你可以弃置一张牌并选择一名角色，其获得死亡角色的所有牌。",
 	chashui_qiudui: "求对",
@@ -279,10 +281,10 @@ export const chashuiTranslate = {
 	chashui_shanmeng_info: "每回合限一次，当一名已横置的角色成为牌的目标时，你可以令其他已横置的角色依次交给其任意张牌。",
 	chashui_shengmeng: "生盟",
 	chashui_shengmeng_info:
-		"每回合各限一次，你与“结心”角色可以将一张牌当对方一张已连接的基本牌或普通锦囊牌使用。",
+		`每回合各限一次，你与“${get.poptip("chashui_jiexinq")}”角色可以将一张牌当对方一张已连接的基本牌或普通锦囊牌使用。`,
 	chashui_shengmeng_link: "生盟",
 	chashui_shengmeng_link_info:
-		"每回合限一次，你可以将一张牌当“结心”角色的已连接的基本牌或普通锦囊牌使用。",
+		`每回合限一次，你可以将一张牌当“${get.poptip("chashui_jiexinq")}”角色的已连接的基本牌或普通锦囊牌使用。`,
 	chashui_shengzhi: "生枝",
 	chashui_shengzhi_info:
 		"转换技，每回合限一次，当一名角色的体力值①减少②增加后，你可以重置你武将牌上的一个技能的使用次数，若为此技能，你将手牌数调整至体力值。",
@@ -333,10 +335,10 @@ export const chashuiTranslate = {
 	chashui_tizheng_fangquan: "放权",
 	chashui_tizheng_fq_rider: "放权",
 	chashui_tizheng_info:
-		"其他角色视为拥有目标仅为你的“放权”。每轮限一次，其他角色的出牌阶段开始时，你可以弃置三张类型不同的牌令其发动“放权”，然后其获得这些牌。",
+		`其他角色视为拥有目标仅为你的“${get.poptip("chashui_tizheng_fangquan")}”。每轮限一次，其他角色的出牌阶段开始时，你可以弃置三张类型不同的牌令其发动“${get.poptip("chashui_tizheng_fangquan")}”，然后其获得这些牌。`,
 	chashui_tizheng_used: "替政",
 	chashui_tizheng_fangquan_info:
-		"其他角色的出牌阶段开始前，其可以跳过此阶段。若如此做，此回合结束时，其可以弃置一张手牌，令拥有【替政】的角色获得一个额外回合。",
+		`其他角色的出牌阶段开始前，其可以跳过此阶段。若如此做，此回合结束时，其可以弃置一张手牌，令拥有${get.poptip("chashui_tizheng")}的角色获得一个额外回合。`,
 	chashui_tonglun: "同纶",
 	chashui_tonglun_info:
 		"准备阶段，你可以令任意名角色同时选择一项：摸一张牌，或弃置一张牌。若手牌数与你相同的角色数因此变多，你可以重复此流程。",
@@ -382,6 +384,8 @@ export const chashuiTranslate = {
 		"锁定技，当你的牌进入弃牌堆后，你依次执行以下前X项（X为此次进入弃牌堆的牌数）：1.回复1点体力，若如此做，你删除此技能的最后一项；2.摸1张牌；3.令当前回合角色的一张手牌视为【随机应变】直到本回合结束。",
 	chashui_xinghuan_record: "兴唤",
 	chashui_xinghuan_yb: "兴唤",
+	// 牌 gaintag 条目（呈现标准第一节：gaintag 必有 name，键名须与 gaintag 完全一致）
+	eternal_chashui_xinghuan: "兴唤",
 	chashui_xingxue: "兴学",
 	chashui_xingxue_info:
 		"当你于回合内首次使用一种牌名字数的牌时，你可以令至多X名角色各摸一张牌（X为你本回合发动此技能的次数），然后其中手牌数大于体力值的角色须将至少一张牌置于牌堆顶。",
@@ -441,7 +445,7 @@ export const chashuiTranslate = {
 	chashui_yishang_pend: "移赏",
 	chashui_yishu: "疑术",
 	chashui_yishu_damage: "疑术",
-	chashui_yishu_info: "当你需要使用一张射【杀】时，你可以展示两张手牌，并将一张点数位于这两张牌之间的牌当射【杀】使用。若此牌点数处于你武将牌上“通质”牌点数之间，你与此牌目标各受到1点无来源伤害。",
+	chashui_yishu_info: `当你需要使用一张射【杀】时，你可以展示两张手牌，并将一张点数位于这两张牌之间的牌当射【杀】使用。若此牌点数处于你武将牌上“${get.poptip("chashui_tongzhi")}”牌点数之间，你与此牌目标各受到1点无来源伤害。`,
 	chashui_youse: "忧色",
 	chashui_youse_eff: "忧色",
 	chashui_youse_info:
@@ -489,7 +493,7 @@ export const chashuiTranslate = {
 		"当你受到伤害后，你可以亮出牌堆顶的三张牌，并将其中任意张交给一名角色，该角色声明等量花色，展示所有手牌然后弃置此花色的所有手牌。",
 	chashui_zhuanfu: "撰赋",
 	chashui_zhuanfu_info:
-		"游戏开始时，你从牌堆获得一张普通锦囊牌。每种牌名限一次，出牌阶段，你可以将一张普通锦囊牌置于武将牌上，称为“赋”，然后重置“誊钞”中X的值。",
+		`游戏开始时，你从牌堆获得一张普通锦囊牌。每种牌名限一次，出牌阶段，你可以将一张普通锦囊牌置于武将牌上，称为“赋”，然后重置“${get.poptip("chashui_tengchao")}”中X的值。`,
 	chashui_zhuanfu_start: "撰赋",
 	chashui_zhujing: "注经",
 	chashui_zhujing_clear: "注经",
@@ -503,7 +507,7 @@ export const chashuiTranslate = {
 		"当你于出牌阶段指定第二名目标的牌结算结束后，你可以视为对本阶段你指定的前两名目标间（含其）最短路径上任意名连续角色使用【南蛮入侵】，此【南蛮入侵】造成的伤害均视为雷电伤害，若有角色打出火【杀】响应此牌，其对你造成1点火焰伤害。",
 	chashui_zhuwo: "注我",
 	chashui_zhuwo_info:
-		"限定技，回合结束时，若你本局游戏已失去过所有牌名的基本牌，你可以展示牌堆顶六张牌，然后依次用其中的基本牌发动“注经”。",
+		`限定技，回合结束时，若你本局游戏已失去过所有牌名的基本牌，你可以展示牌堆顶六张牌，然后依次用其中的基本牌发动“${get.poptip("chashui_zhujing")}”。`,
 	chashui_zhuwo_record: "注我",
 	chashui_zuojing: "佐靖",
 	chashui_zuojing_again: "佐靖",
@@ -511,6 +515,8 @@ export const chashuiTranslate = {
 		"限定技，你可以视为使用一张基本牌或【无懈可击】。此技能的状态为已发动时，你每回合首次不通过此法使用与以此法使用过的同名牌时，可以重置此技能或令一名角色摸两张牌。",
 	chashui_juanhuo: "绢惑",
 	chashui_juanhuo_pre: "绢惑",
+	// 牌 gaintag 条目（呈现标准第一节：gaintag 必有 name，键名须与 gaintag 完全一致）
+	eternal_chashui_juanhuo: "绢惑",
 	chashui_juanhuo_info:
 		"当你受到伤害时，你可以令伤害来源弃置你一张手牌，若此牌为红色，你弃置其两张手牌或令此伤害-1。准备阶段，你可以交给一名其他角色任意张黑色牌并令其摸等量张牌，然后其可以交给你任意张红色牌，你与其使用以此法获得的牌不可被抵消。",
 	chashui_puwei: "魄威",
@@ -550,5 +556,5 @@ export const chashuiTranslate = {
 	chashui_roumi_info: "出牌阶段，你可以将一张手牌当【无中生有】使用，然后你失去此技能。若你已拥有“肉糜”，你不能再获得此技能。",
 	chashui_qixue: "泣血",
 	chashui_qixue_info:
-		"主公技，限定技，当你进入濒死状态时，晋势力角色可以令你将体力值回复至与其相同，然后其失去等量体力，若其因此死亡，你将“权阶”移至你，且回合结束后你执行一个额外回合。",
+		`主公技，限定技，当你进入濒死状态时，晋势力角色可以令你将体力值回复至与其相同，然后其失去等量体力，若其因此死亡，你将“${get.poptip("chashui_quanjie")}”移至你，且回合结束后你执行一个额外回合。`,
 };

@@ -28,7 +28,7 @@ export const yachaiTranslate = {
 			`觉醒技，当"迫"的数量达到3枚时，你失去${get.poptip("yachai_jinshi")}并获得${get.poptip("yachai_nilv")}，然后你须选择一名其他角色，当你对其/其对你造成伤害时，此伤害+1/移去1枚"迫"，直到你或其受到雷电伤害后。`,
 	yachai_feijiao: "非矫",
 	yachai_feijiao_info:
-			"锁定技，其他角色对另一名其他角色使用单目标【杀】未造成伤害后，若前者/后者距离一号位更近，你弃置其一张牌/失去〖誉虚〗。",
+			`锁定技，其他角色对另一名其他角色使用单目标【杀】未造成伤害后，若前者/后者距离一号位更近，你弃置其一张牌/失去${get.poptip("yachai_yuxu")}。`,
 	yachai_gailan: "该览",
 	yachai_gailan_info:
 			"出牌阶段限一次，你可以弃置X张牌并观看一名角色的手牌，然后用至多X张手牌交换其中等量张牌。（X为你的体力值）",
@@ -100,7 +100,7 @@ export const yachaiTranslate = {
 			"你/你的上下家的准备阶段，你的上下家/你可以将X张手牌当【桃】或【酒】对当前回合角色使用。（X为本局游戏此技能的发动次数）",
 	yachai_yanling: "赝令",
 	yachai_yanling_info:
-			"其他角色使用普通锦囊牌时，若你不为此牌的唯一目标，你可以代替其成为此牌的使用者，然后获得〖誉虚〗。",
+			`其他角色使用普通锦囊牌时，若你不为此牌的唯一目标，你可以代替其成为此牌的使用者，然后获得${get.poptip("yachai_yuxu")}。`,
 	yachai_yijiang: "诣降",
 	yachai_yijiang_info: "每轮限一次，手牌上限大于你的角色出牌阶段开始时，你可以将手牌上限增加至与其相同，然后你与其各摸X张牌。你计算与其他角色的距离-X直到下次发动此技能。（X为你因此增加的手牌上限）",
 	yachai_yingxiang: "萦香",

@@ -69,6 +69,9 @@ const xiaobaiIdSet = new Set(Object.values(xiaobaiSort).flat());
 // 茶水贤设同理：第二个独立大包（getChashuiPack），小包表 chashuiSort。
 const chashuiSort = parseObjText(parseObj(pkgSrc, 'chashuiSort'));
 const chashuiIdSet = new Set(Object.values(chashuiSort).flat());
+// 3D吧赛：第三个独立大包（getThreedPack），包内按「届」（9J–17J）分小包 threedSort。
+const threedSort = parseObjText(parseObj(pkgSrc, 'threedSort'));
+const threedIdSet = new Set(Object.values(threedSort).flat());
 const sortTranslate = parseObjStringValues(parseObj(pkgSrc, 'characterSortTranslate'));
 
 const introSrc = read('character/intro.js');
@@ -107,6 +110,7 @@ for (const [pkg, ids] of Object.entries(characterSort)) {
 }
 for (const id of xiaobaiIdSet) packagedIds.add(id);
 for (const id of chashuiIdSet) packagedIds.add(id);
+for (const id of threedIdSet) packagedIds.add(id);
 
 // 特殊包：这两个包的角色不加后缀
 const specialPkgs = new Set(['qunyou_yongdong', 'qunyou_gaijin']);
@@ -142,7 +146,7 @@ for (const id of allIds) {
     }
     // 找出角色所属的包
     let charPkg = null;
-    for (const [pkg, ids] of Object.entries({ ...characterSort, ...xiaobaiSort, ...chashuiSort })) {
+    for (const [pkg, ids] of Object.entries({ ...characterSort, ...xiaobaiSort, ...chashuiSort, ...threedSort })) {
       if (ids.includes(id)) {
         charPkg = pkg;
         break;
@@ -281,6 +285,23 @@ if (chashuiOrder.length > 0) {
   }
 }
 
+// 3D吧赛也是**独立大包**（getThreedPack），写法与小白杯、茶水贤设一致：
+// 大包用 #### 写每个「届」小包，整体用 <details> 折叠，默认收起。
+const threedOrder = Object.keys(threedSort);
+if (threedOrder.length > 0) {
+  const subSections = [];
+  for (const pkg of threedOrder) {
+    const ids = listableIds(threedSort[pkg]);
+    if (!ids || ids.length === 0) continue;
+    const subName = sortTranslate[pkg] || pkg;
+    subSections.push(`#### ${subName}\n${makeMergedLinesWithSuffix(ids).join('\n')}`);
+  }
+  if (subSections.length > 0) {
+    // 大包名固定「3D吧赛」（= getThreedPack 的 name / precontent 注册名）；<details> 折叠，默认收起
+    pkgSections.push(`<details>\n<summary><b>3D吧赛</b>（点击展开/收起）</summary>\n\n${subSections.join('\n\n')}\n\n</details>`);
+  }
+}
+
 // 「收集到的好设，但只有来源」紧跟「群友散设」：这批角色多为群友散设包内、只知来源未知设计者
 const sourceSection = collectedSource.length > 0
   ? '### 收集到的好设，但只有来源\n' + makeMergedLines(collectedSource).join('\n')
@@ -340,4 +361,9 @@ if (idx === -1) {
 const before = readme.slice(0, idx);
 const output = before + marker + '\n\n' + newContent + '\n';
 
-writeFileSync(readmePath, output, 'utf8');
+// 沙箱里 writeFileSync 可能 EPERM：加 --stdout 只打印结果，供上层工具写盘。
+if (process.argv.includes('--stdout')) {
+  process.stdout.write(output);
+} else {
+  writeFileSync(readmePath, output, 'utf8');
+}

@@ -733,6 +733,28 @@ qunyou_qiongji(player) {
 		}
 		return text;
 	},
+	// 奋忠：动态描述追加当前满足项数（同源：lib.skill.threed_fenzhong.getCount；mod/intro/描述三处同一出口）
+	threed_fenzhong(player) {
+		const base = lib.translate.threed_fenzhong_info || "";
+		const skill = lib.skill.threed_fenzhong;
+		if (!skill || !player) {
+			return base;
+		}
+		const num = skill.getCount(player);
+		return `${base}<br>${blue(`（当前满足${num}项：攻击范围与手牌上限均+${num}）`)}`;
+	},
+	// 峙围：动态描述追加当前 X（同源：lib.skill.threed_zhiwei.getX）
+	threed_zhiwei(player) {
+		const base = lib.translate.threed_zhiwei_info || "";
+		const skill = lib.skill.threed_zhiwei;
+		if (!skill || !player) {
+			return base;
+		}
+		const x = skill.getX(player);
+		return `${base}<br>${blue(`（当前X=${x}：攻击范围内包含你的角色数）`)}`;
+	},
+	// 蓄矢：**不再写动态描述**。剩余回合数改由牌上的「蓄矢•N」tag 交代（见 skill/threed.js
+	//   threed_xushi.tagName / lib.translate 注册），描述里再追加一份会与牌面重复。
 	// 正音：两态转换技，把当前生效的那一态标色（原生范本 character/clan.js:8453 clanfuyao：
 	// storage 为真=阴态→bluetext 标阴，否则 firetext 标阳）
 	chashui_zhengyin(player, skill) {
@@ -754,6 +776,23 @@ qunyou_qiongji(player) {
 		const trans = player?.storage?.chashui_zhujing_trans;
 		if (!trans) return lib.translate[`${skill}_info`] || "";
 		return `出牌阶段限一次，你可以将一张${blue(`【${get.translation(trans.basic)}】`)}当${blue(`【${get.translation(trans.trick)}】`)}使用。`;
+	},
+	// 3D10J006 诸葛靓·三思：三态转换技，描述随当前态高亮（与 filter/content 读同一个 lib.threedSansiIndex）
+	threed_sansi(player, skill) {
+		const index = lib.threedSansiIndex ? lib.threedSansiIndex(player) : 0;
+		const items = ["两张牌", "三种类别的牌", "四种花色的牌"];
+		const text = items.map((item, i) => (i == index ? blue(item) : item)).join("／");
+		return `转换技，出牌阶段限一次，你可以重铸${text}，令一名角色摸三张牌。`;
+	},
+	// 3D12J006 周处·侠横：【】中的内容被删除后只留「弃两张 + 造成1点伤害」。
+	// 同源：content 的判定也走 lib.threed_xiahengDeleted，即 player.storage.threed_xiaheng；
+	// 本扩范本 threed_xuanlun 的「删除可以」同款写法。
+	threed_xiaheng(player) {
+		const base =
+			lib.translate.threed_xiaheng_info ||
+			"锁定技，出牌阶段开始时，你弃置一名角色两张牌（不足则全弃），再对一名角色造成1点伤害。";
+		if (!lib.threed_xiahengDeleted?.(player)) return base;
+		return "锁定技，出牌阶段开始时，你弃置一名角色两张牌（不足则全弃），再对一名角色造成1点伤害。";
 	},
 };
 

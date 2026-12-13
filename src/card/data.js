@@ -262,4 +262,25 @@ export const cardData = {
 			return 1;
 		},
 	},
+	// 「凝备」牌（娄圭）：〖凝备〗把一张黑色非装备手牌置入防具栏后，原牌被换成这张**无任何实际效果**的衍生牌
+	// （同原生〖工巧〗 gongqiao_basic/trick/equip 的思路：进装备区的是衍生牌，底牌不再当作原牌使用）。
+	// 用独立 id threed_ningbei_card 避免与技能 id threed_ningbei 撞名（工巧也把牌叫 gongqiao_xxx 而非 gongqiao）。
+	// vanish：洗牌时从弃牌堆销毁，不进牌堆循环；hidden：不出现在图鉴/牌堆列表里。
+	threed_ningbei_card: {
+		fullskin: true,
+		type: "equip",
+		subtype: "equip2",
+		vanish: true,
+		hidden: true,
+		ai: {
+			// 装备价值压到最低：AI 不应为了这张空牌去替换真防具
+			equipValue: 0.5,
+			basic: {
+				equipValue: 0.5,
+			},
+		},
+		cardPrompt() {
+			return "由【凝备】置入防具栏的衍生牌，本身没有效果。";
+		},
+	},
 };

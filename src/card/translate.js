@@ -14,4 +14,7 @@ export const cardTranslate = {
 	xiaobai_xuanyubao_info: "〖悬鱼〗置入宝物栏的牌。",
 	maokuo_yihuo_card: "闪电",
 	maokuo_yihuo_card_info: "出牌阶段，对自己使用。若判定结果为黑桃2~9，则目标角色受到3点雷电伤害。若判定不为黑桃2~9，将之移动到下家的判定区里。",
+	// 〖凝备〗置入防具栏的衍生牌：牌面就叫「凝备」，没有实际效果（同原生〖工巧〗衍生牌都叫「工巧」）
+	threed_ningbei_card: "凝备",
+	threed_ningbei_card_info: "由【凝备】置入防具栏的衍生牌，本身没有效果。",
 };

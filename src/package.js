@@ -17,6 +17,8 @@ function cloneAndPatchCharacters() {
 		if (xiaobaiIdSet.has(id)) continue;
 		// 茶水贤设同理（见 getChashuiPack）
 		if (chashuiIdSet.has(id)) continue;
+		// 3D吧赛同理（见 getThreedPack）
+		if (threedIdSet.has(id)) continue;
 		o[id] = { ...characterData[id] };
 	}
 	patchCharacterAssets(o);
@@ -128,6 +130,90 @@ const pkgPrefixMap = {
 	zizi: "子子",
 };
 
+/**
+ * 3D吧赛：独立大包（与小白杯、茶水贤设同构），包内按「届」（9J–17J）分小包。
+ * 角色 id 统一 `threed_<拼音>`，技能 id 统一 `threed_<拼音>`；角色名前缀由 pkgPrefixMap.threed = "3D" 提供。
+ *
+ * 归属（已核对的 3 个既有武将）：
+ *   threed_qianzhao → 3D12J001 牵招
+ *   threed_heji     → 3D17J006 何姬
+ *   threed_dongbai  → 3D17J008 董白
+ *
+ * ⚠️ 加武将的四步（漏任何一步都会出问题）：
+ *   ① src/character/data.js       加 `threed_<拼音>: { sex, group, hp, maxHp, skills:[...] }`
+ *   ② src/character/translate.js  加 `threed_<拼音>: "3D<中文名>"` + `threed_<拼音>_prefix: "3D"`
+ *   ③ src/character/title.js      加称号
+ *   ④ src/character/intro.js      加 `设计：XXX`（3D 吧赛 intro **只写技能设计者**，其他不写）
+ *   ⑤ 本表对应届的小包数组里加 id
+ */
+const threedSort = {
+	// 3D9J（三国杀DIY吧第九届吧赛）入围十武将
+	threed_9j: ["threed_caoshuang", "threed_dongzhao", "threed_donghe", "threed_zongyu", "threed_sunshao", "threed_puyangxing", "threed_zhangmiao", "threed_chenggongying", "threed_zhenji", "threed_guojia2"],
+	// 3D10J 入围八武将
+	threed_10j: ["threed_zhaoang", "threed_xuelingyun", "threed_luoxian", "threed_chenshou", "threed_zhangti", "threed_zhugeliang2", "threed_liuhong", "threed_huangzu"],
+	// 3D11J（上医）入围八武将
+	threed_11j: ["threed_wangling", "threed_xiahouxuan", "threed_qiaozhou", "threed_luji", "threed_luotong", "threed_zhangzhongjing", "threed_liuchong", "threed_hanfu"],
+	// 3D12J（朗怀）入围八武将
+	threed_12j: ["threed_qianzhao", "threed_lougu", "threed_liaoli", "threed_huji", "threed_sunhe", "threed_zhouchu", "threed_kebineng", "threed_zhangkai"],
+	// 3D13J（远振）入围十二武将
+	threed_13j: ["threed_caobiao", "threed_tianyu", "threed_ruanji", "threed_xiangchong", "threed_liuba", "threed_xumu", "threed_lvju", "threed_lvyi", "threed_weizhao", "threed_liuzhang", "threed_jianshuo", "threed_guanning"],
+	// 3D14J（聚贤）入围九武将
+	threed_14j: ["threed_wangzhong", "threed_liangxi", "threed_chenzhi", "threed_yanyu", "threed_lie", "threed_zhangcheng", "threed_baoxin", "threed_yuanxi", "threed_shen_yuanshao"],
+	// 3D15J（绘骨）入围十二武将
+	threed_15j: ["threed_dingfei", "threed_qinlang", "threed_guoyouzhi", "threed_yangxi", "threed_panjun", "threed_budugen", "threed_zhangju", "threed_zhao_e", "threed_huoyi", "threed_xumiao", "threed_xukun", "threed_zhangbu"],
+	// 3D16J（按权）入围八武将
+	threed_16j: ["threed_liaoli2", "threed_liuji", "threed_simazhi", "threed_dengfang", "threed_chenggongying2", "threed_zhuyi", "threed_pangyu", "threed_yanxing"],
+	// 3D17J（揽娇）入围九武将
+	threed_17j: ["threed_heji", "threed_dongbai", "threed_mazhong", "threed_shendongzhuo", "threed_jiangxu", "threed_jiaoyi", "threed_lihui", "threed_jiangqin", "threed_weifeng"],
+};
+
+const threedIdSet = new Set(Object.values(threedSort).flat());
+
+export function getThreedPack() {
+	const character = {};
+	for (const id of threedIdSet) {
+		if (characterData[id]) character[id] = { ...characterData[id] };
+	}
+	patchCharacterAssets(character);
+	/** @type {Record<string, string>} */
+	const translate = { ...pickPackKeys(characterTranslate, threedIdSet) };
+	// 大包显示名（导入型武将包不会自动补，缺了就是空名）
+	translate["3D吧赛_character_config"] = "3D吧赛";
+	for (const key of Object.keys(threedSort)) {
+		if (characterSortTranslate[key] != null) translate[key] = characterSortTranslate[key];
+	}
+	return {
+		name: "3D吧赛",
+		connect: false,
+		connectBanned: [],
+		characterSort: { "3D吧赛": threedSort },
+		character,
+		translate,
+		characterTitle: { ...pickPackKeys(characterTitle, threedIdSet) },
+		characterIntro: { ...pickPackKeys(characterIntro, threedIdSet) },
+	};
+}
+
+// 隐藏的国战过滤包：只含 16J，不挂 characterSort，因此不会出现在普通选将包列表；
+// 仅用于 lib.characterGuozhanFilter 按包名判定 onlyguozhan 候选。
+// ⚠ 不写 translate/characterTitle/characterIntro：这些角色已由 3D吧赛 大包注册（loadCharacter 对重复键会
+//   打 "duplicated translate in character" 警告且丢弃本包值），本包只需 pack.character 提供包成员资格；
+//   包显示名由 game.import 自动写 lib.translate[包名+"_character_config"]（game/index.js:5655）。
+export function getThreedGuozhanPack() {
+	const ids = new Set(threedSort.threed_16j);
+	const character = {};
+	for (const id of ids) {
+		if (characterData[id]) character[id] = { ...characterData[id] };
+	}
+	patchCharacterAssets(character);
+	return {
+		name: "3D吧赛·国战",
+		mode: "guozhan",
+		connect: false,
+		character,
+	};
+}
+
 function applyCharacterPrefixes(translate) {
 	const result = { ...translate };
 	for (const id of Object.keys(characterData)) {
@@ -196,11 +282,20 @@ const characterSortTranslate = {
 	chashui_tea_sp: "茶水贤设·晏",
 	chashui_tea_extra: "茶水贤设·曦",
 	chashui_tea_heji: "茶水贤设·合集专属",
+	// 3D吧赛（独立大包）的各届小包名。大包名本身写在 getThreedPack 里，不进本表。
+	threed_9j: "3D9J",
+	threed_10j: "3D10J",
+	threed_11j: "3D11J",
+	threed_12j: "3D12J",
+	threed_13j: "3D13J",
+	threed_14j: "3D14J",
+	threed_15j: "3D15J",
+	threed_16j: "3D16J",
+	threed_17j: "3D17J",
 };
 
 const characterSort = {
-	qunyou_sanshe: ["qunyou_zoushi", "qunyou_wenyang", "qunyou_shibao", "qunyou_sunxiu", "qunyou_zhaoyun", "qunyou_sunshao", "qunyou_caocao", "qunyou_sp_wenyang", "qunyou_liukun", "qunyou_simayi", "qunyou_sunjiao", "qunyou_v_luxun", "qunyou_caozhi", "qunyou_haopu", "qunyou_chen_zhaoyun", "qunyou_cbp_zhaoyun", "qunyou_sb_zhugeliang", "qunyou_liumo", "qunyou_meng_liufeng", "qunyou_caoshuang", "qunyou_hanshiwuhu", "qunyou_sb_zhonghui", "qunyou_mo_jiangwei", "qunyou_sb_guohuai", "qunyou_clan_diaochan", "qunyou_wu_zhangfei", "qunyou_v_guanyu", "qunyou_zhangyan", "qunyou_lvyi", "qunyou_zhouyu", "qunyou_wangyun", "qunyou_guojia", "qunyou_zhaoshuang", "qunyou_guanyu", "qunyou_dongzhuo", "qunyou_clan_zhugejun", "qunyou_taishici", "qunyou_sunce", "qunyou_guotu", "qunyou_liuchen", "qunyou_masu", "qunyou_zhongjin", "qunyou_feiyi", "qunyou_clan_xunzhuan", "qunyou_clan_wangrong", "qunyou_clan_yuantanshang", "qunyou_clan_yuanshao", "qunyou_yangqun", "qunyou_clan_yuanshu", "qunyou_clan_jiangwei", "qunyou_clan_diaochan2", "qunyou_taokan", "qunyou_clan_kongyu", "qunyou_clan_yuankui", "qunyou_jiananfeng", "qunyou_sunhao", "qunyou_clan_wangjun", "qunyou_zhugeguo", "qunyou_mo_wangyun", "qunyou_luxun", "qunyou_zhonghui", "qunyou_sunziliufang", "qunyou_zhangfei", "qunyou_sp_menghuo", "qunyou_zhangliang", "qunyou_sunchen", "qunyou_wei_dongzhuo", "qunyou_re_zhaoyun", "qunyou_dengai", "qunyou_zhoufei", "qunyou_clan_xunyu", "qunyou_clan_yangjun", "qunyou_simarui", "qunyou_sunjian", "qunyou_sb_dongzhuo", "qunyou_pot_taishici", "qunyou_gengxun", "qunyou_guanning", "qunyou_jiangwei", "qunyou_zhugeliang"],
-	threed: ["threed_dongbai", "threed_heji", "threed_qianzhao"],
+	qunyou_sanshe: ["qunyou_zoushi", "qunyou_wenyang", "qunyou_shibao", "qunyou_sunxiu", "qunyou_zhaoyun", "qunyou_sunshao", "qunyou_caocao", "qunyou_sp_wenyang", "qunyou_liukun", "qunyou_simayi", "qunyou_sunjiao", "qunyou_v_luxun", "qunyou_caozhi", "qunyou_haopu", "qunyou_chen_zhaoyun", "qunyou_cbp_zhaoyun", "qunyou_sb_zhugeliang", "qunyou_liumo", "qunyou_meng_liufeng", "qunyou_caoshuang", "qunyou_hanshiwuhu", "qunyou_sb_zhonghui", "qunyou_mo_jiangwei", "qunyou_sb_guohuai", "qunyou_clan_diaochan", "qunyou_wu_zhangfei", "qunyou_v_guanyu", "qunyou_zhangyan", "qunyou_lvyi", "qunyou_zhouyu", "qunyou_wangyun", "qunyou_guojia", "qunyou_zhaoshuang", "qunyou_guanyu", "qunyou_dongzhuo", "qunyou_clan_zhugejun", "qunyou_taishici", "qunyou_sunce", "qunyou_guotu", "qunyou_liuchen", "qunyou_masu", "qunyou_zhongjin", "qunyou_feiyi", "qunyou_clan_xunzhuan", "qunyou_clan_wangrong", "qunyou_clan_yuantanshang", "qunyou_clan_yuanshao", "qunyou_yangqun", "qunyou_clan_yuanshu", "qunyou_clan_jiangwei", "qunyou_clan_diaochan2", "qunyou_taokan", "qunyou_clan_kongyu", "qunyou_clan_yuankui", "qunyou_jiananfeng", "qunyou_sunhao", "qunyou_clan_wangjun", "qunyou_zhugeguo", "qunyou_mo_wangyun", "qunyou_luxun", "qunyou_zhonghui", "qunyou_sunziliufang", "qunyou_zhangfei", "qunyou_sp_menghuo", "qunyou_zhangliang", "qunyou_sunchen", "qunyou_wei_dongzhuo", "qunyou_re_zhaoyun", "qunyou_dengai", "qunyou_zhoufei", "qunyou_clan_xunyu", "qunyou_clan_yangjun", "qunyou_simarui", "qunyou_sunjian", "qunyou_sb_dongzhuo", "qunyou_pot_taishici", "qunyou_gengxun", "qunyou_guanning", "qunyou_jiangwei", "qunyou_zhugeliang", "qunyou_chendao", "qunyou_sb_guojiang"],
 	qiufeng: ["qiufeng_zhangqiying", "qiufeng_hushi", "qiufeng_xiahouhui"],
 	zishubei: ["zishu_liyan", "zishu_lvju", "zishu_xunyu", "zishu_wangguan","zishu_panshu", "zishu_sunhe", "zishu_zhangjinyun", "zishu_zangba", "zishu_duanjiong", "zishu_shantao", "zishu_maohuanghou", "zishu_guli","zishu_yongkai", "zishu_liangxi"],
 	zhuoming: ["zhuoming_gongsunyuan", "zhuoming_feili_gongsunyuan", "zhuoming_liuyan", "zhuoming_mateng", "zhuoming_fq_mateng", "zhuoming_sc_mateng", "zhuoming_dongzhuo", "zhuoming_beimihu"],
@@ -388,6 +483,19 @@ const packOnlyKeys = new Set([
 	"chashui_tea_e",
 	"chashui_tea_sp",
 	"chashui_tea_extra",
+	"chashui_tea_heji",
+	// 3D吧赛各大包/小包键（同理由 getThreedPack 提供）
+	"threed",
+	"threed_9j",
+	"threed_10j",
+	"threed_11j",
+	"threed_12j",
+	"threed_13j",
+	"threed_14j",
+	"threed_15j",
+	"threed_16j",
+	"threed_17j",
+	"3D吧赛_character_config",
 ]);
 
 export function getPackage() {
@@ -395,12 +503,12 @@ export function getPackage() {
 		character: {
 			character: cloneAndPatchCharacters(),
 			// 先按前缀处理整表，再剔除小白杯/茶水贤设（其翻译由独立包提供，避免重复注册）
-			translate: omitPackKeys({ ...applyCharacterPrefixes(characterTranslate), ...characterSortTranslate }, [xiaobaiIdSet, chashuiIdSet], packOnlyKeys),
+			translate: omitPackKeys({ ...applyCharacterPrefixes(characterTranslate), ...characterSortTranslate }, [xiaobaiIdSet, chashuiIdSet, threedIdSet], packOnlyKeys),
 			characterSort: {
 				mode_extension_群友设计: characterSort,
 			},
-			characterTitle: omitPackKeys({ ...characterTitle }, [xiaobaiIdSet, chashuiIdSet]),
-			characterIntro: omitPackKeys({ ...characterIntro }, [xiaobaiIdSet, chashuiIdSet]),
+			characterTitle: omitPackKeys({ ...characterTitle }, [xiaobaiIdSet, chashuiIdSet, threedIdSet]),
+			characterIntro: omitPackKeys({ ...characterIntro }, [xiaobaiIdSet, chashuiIdSet, threedIdSet]),
 			characterSubstitute: { ...characterSubstitute },
 			// 怒麒·姜维仅为绝志变身的形态，不进入任何模式的选将池（get.characterDisabled 消费）
 			characterFilter: {

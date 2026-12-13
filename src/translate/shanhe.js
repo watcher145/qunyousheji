@@ -5,10 +5,10 @@ export const shanheTranslate = {
 	shanhe_chuandao: "传道",
 	shanhe_chuandao_info: "出牌阶段，你可以将任意张手牌分配给其他角色并记录这些牌的花色。你以此法交出四种花色的牌后，若本回合你未因“传道”而摸过牌，你清除记录并摸X张牌（X为你本回合“传道”过的角色数且至多为3）。",
 	shanhe_fuzhu: "扶主",
-	shanhe_fuzhu_info: "每回合限一次，当你造成伤害后，你可以摸两张牌并交给\u201C拥立\u201D角色两张牌，然后令当前回合角色的一个描述含有出牌阶段限一次的技能视为未发动过。",
+	shanhe_fuzhu_info: `每回合限一次，当你造成伤害后，你可以摸两张牌并交给“${get.poptip("shanhe_yongli")}”角色两张牌，然后令当前回合角色的一个描述含有出牌阶段限一次的技能视为未发动过。`,
 	shanhe_hexi: "和溪",
 	shanhe_hexi_info:
-			"使命技，首个准备阶段开始时，你与一名角色拼点，若你赢，你获得其一张牌，你与其始终互相视为在其攻击范围内。你交给其他角色的牌不计入手牌和次数上限，且使用此牌时其攻击范围+1直到当前回合结束。使命成功：“和溪”角色进入濒死时，你获得“逐杀”，然后你的下回合出牌阶段开始时，你视为使用一张【克复中原】；使命失败：当你进入濒死时，你回复体力至1点，然后获得“烛光”，“和溪”角色下回合的出牌阶段开始时，其可以视为使用一张【固国安邦】。",
+			`使命技，首个准备阶段开始时，你与一名角色拼点，若你赢，你获得其一张牌，你与其始终互相视为在其攻击范围内。你交给其他角色的牌不计入手牌和次数上限，且使用此牌时其攻击范围+1直到当前回合结束。使命成功：“和溪”角色进入濒死时，你获得“${get.poptip("shanhe_zhusha")}”，然后你的下回合出牌阶段开始时，你视为使用一张【克复中原】；使命失败：当你进入濒死时，你回复体力至1点，然后获得“${get.poptip("shanhe_zhuguang")}”，“和溪”角色下回合的出牌阶段开始时，其可以视为使用一张【固国安邦】。`,
 	shanhe_hexi_success_effect: "和溪·克复",
 	shanhe_hexi_success_effect_info: "使命成功后，你的下回合出牌阶段开始时，你视为使用一张【克复中原】。",
 	shanhe_hexi_fail_effect: "和溪·固国",
@@ -23,7 +23,7 @@ export const shanheTranslate = {
 	shanhe_kangbian_info: "每回合限一次，你使用牌指定唯一目标或你成为【杀】的唯一目标时，你可与对方拼点，若你赢，你获得至多三名其他角色的各一张手牌，然后依次交给这些角色各一张牌；若你没赢，你失去1点体力。你可以使用本回合弃牌堆中的牌作为拼点牌。",
 	shanhe_kangbian_pindian: "抗辩·拼点",
 	shanhe_muzhong: "募众",
-	shanhe_muzhong_info: `<b>限定技</b>，出牌阶段，你可以令任意名对其发动过"传道"的角色依次展示并交给你一张牌，若你以此法获得的牌包含三种类型，你获得${get.poptip("shanhe_qiyi")}，否则你获得${get.poptip("shanhe_shifu")}。`,
+	shanhe_muzhong_info: `<b>限定技</b>，出牌阶段，你可以令任意名对其发动过${get.poptip("shanhe_chuandao")}的角色依次展示并交给你一张牌，若你以此法获得的牌包含三种类型，你获得${get.poptip("shanhe_qiyi")}，否则你获得${get.poptip("shanhe_shifu")}。`,
 	shanhe_qiyi: "起义",
 	shanhe_qiyi_info: "每回合各限一次，你于摸牌阶段外获得牌后，摸两张牌并分配给至多两名其他角色两张牌；你于弃牌阶段外失去牌后，对至多两名其他角色各造成1点雷电伤害。",
 	shanhe_shifu: "施符",
@@ -37,7 +37,7 @@ export const shanheTranslate = {
 	shanhe_yinshan: "隐山",
 	shanhe_yinshan_info: "结束阶段，你可以弃置所有手牌并摸已损失体力值数的牌。",
 	shanhe_yongli: "拥立",
-	shanhe_yongli_info: `锁定技，每轮开始时，你选择一名其他角色，令其获得${get.poptip("tianming")}直到本轮结束，若其武将牌上有${get.poptip("tianming")}，则改为令其获得${get.poptip("twzhuiting")}直到本轮结束。若\u201C拥立\u201D角色死亡，你获得${get.poptip("shanhe_yunmo")}并失去\u201C扶主\u201D直到你下次发动\u201C拥立\u201D。`,
+	shanhe_yongli_info: `锁定技，每轮开始时，你选择一名其他角色，令其获得${get.poptip("tianming")}直到本轮结束，若其武将牌上有${get.poptip("tianming")}，则改为令其获得${get.poptip("twzhuiting")}直到本轮结束。若\u201C拥立\u201D角色死亡，你获得${get.poptip("shanhe_yunmo")}并失去\u201C${get.poptip("shanhe_fuzhu")}\u201D直到你下次发动\u201C拥立\u201D。`,
 	shanhe_yuanzhi: "渊峙",
 	shanhe_yuanzhi_info: `锁定技，若场上武器牌多于防具牌，你视为拥有${get.poptip("xindangxian")}；若少于防具牌，你视为拥有${get.poptip("kunfen")}。`,
 	shanhe_yunmo: "陨没",
@@ -59,5 +59,8 @@ export const shanheTranslate = {
 	shanhe_zijiu: "自鸠",
 	shanhe_zijiu_info: `锁定技，若场上没有${get.poptip("shanhe_zijiu_jiu")}标记，你获得${get.poptip("shanhe_zijiu_jiu")}；当其他角色拥有${get.poptip("shanhe_zijiu_jiu")}时，其非锁定技失效。`,
 	shanhe_zijiu_jiu: "鸠",
-	shanhe_zijiu_jiu_info: `锁定技，你的黑色牌以正面朝上的形式离开你的手牌区时，你失去1点体力；当你体力流失时，弃置此标记。一名角色获得拥有"自鸠"技能的角色的黑色牌时，其获得此标记（场上至多存在3枚）。`,
+	// 鸠标记的说明（浮窗正文）。skill 里 intro.content 已内联同一段文字，这里留给 poptip / 图鉴复用。
+	shanhe_zijiu_jiu_info:
+			"其他角色因自鸠获得牌且其中有黑色牌时，其获得一枚“鸠”（全场至多3枚）；拥有“鸠”的角色于回合内失去黑色手牌后，其失去1点体力并移去“鸠”；每当没有角色拥有“鸠”，你获得一枚“鸠”。其他角色拥有“鸠”时，其非锁定技失效。",
+
 };

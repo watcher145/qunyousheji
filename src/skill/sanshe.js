@@ -1466,8 +1466,9 @@ export const skills = {
 					audio: "qunyou_danpo",
 					sourceSkill: "qunyou_danpo",
 					position: "hes",
+					// 素材筛选：position:"hes" 已限定区域，这里只需排除非实体牌（本技能是"将一张牌当X使用"）
 					filterCard(card, player) {
-						return qunyou_danpo_matches(card, links[0][2], links[0][3], "response", player);
+						return get.itemtype(card) === "card" && get.position(card, true) !== "x";
 					},
 					selectCard: 1,
 					check(card) {
@@ -2027,31 +2028,37 @@ const canSha =
 		},
 		async content(event, trigger, player) {
 			const unused = lib.qunyou_dusheng_getUnusedSuits(player);
-			const suitResult = await player
-				.chooseControl(...unused, "cancel2")
-				.set("prompt", get.prompt("qunyou_dusheng"))
-				.set("ai", () => {
-					const { unused: suits } = get.event();
-					const p = get.player();
-					let best = suits[0] || "cancel2";
-					let bestScore = -1;
-					for (const s of suits) {
-						const myCards = p.getCards("hes", (c) => get.suit(c, p) === s);
-						if (!myCards.length) continue;
-						const score = myCards.length * 10 - myCards.reduce((sum, c) => sum + get.value(c, p), 0);
-						if (score > bestScore) {
-							bestScore = score;
-							best = s;
-						}
-					}
-					return best;
-				})
-				.set("unused", unused)
-				.forResult();
-			if (!suitResult?.control || suitResult.control === "cancel2") {
-				return;
+			let aiSuit = unused[0] || "cancel2";
+			let bestScore = -1;
+			for (const s of unused) {
+				const myCards = player.getCards("hes", (c) => get.suit(c, player) === s);
+				if (!myCards.length) continue;
+				const score = myCards.length * 10 - myCards.reduce((sum, c) => sum + get.value(c, player), 0);
+				if (score > bestScore) {
+					bestScore = score;
+					aiSuit = s;
+				}
 			}
-			const suit = suitResult.control;
+			let suit;
+			if (unused.length === 1) {
+				const go = await player
+					.chooseBool(`独胜：是否使用${get.translation(unused[0])}花色？`)
+					.set("ai", () => aiSuit === unused[0])
+					.forResult();
+				if (!go?.bool) return;
+				suit = unused[0];
+			} else {
+				const suitResult = await player
+					.chooseControl(...unused, "cancel2")
+					.set("prompt", get.prompt("qunyou_dusheng"))
+					.set("ai", () => aiSuit)
+					.set("unused", unused)
+					.forResult();
+				if (!suitResult?.control || suitResult.control === "cancel2") {
+					return;
+				}
+				suit = suitResult.control;
+			}
 			const targetResult = await player
 				.chooseTarget(get.prompt("qunyou_dusheng"), "选择一名其他角色", true, (card, p, t) => p !== t && t.isIn())
 				.set("ai", (t) => get.attitude(player, t))
@@ -5181,30 +5188,39 @@ qunyou_huiqing: {
 			const labels = ["①", "②", "③", "④"];
 			const del = lib.qunyou_jike_del(player);
 			const usable = lib.qunyou_jike_selectable(player, trigger);
-			const result = await player
-				.chooseControl(...usable, "cancel2")
-				.set("prompt", "忌刻：选择执行一项，然后删除此项")
-				.set("choiceList", labels.map((label, i) =>
-					usable.includes(label)
-						? `<span class="bluetext">${label}${texts[i]}</span>`
-						: `<span style="opacity:0.5">${label}${texts[i]}（${del.includes(i) ? "已删除" : "此牌不可执行"}）</span>`
-				))
-				.set("ai", () => {
-					const choices = _status.event.controls.slice().remove("cancel2");
-					const player2 = get.player();
-					if (choices.includes("③") && game.hasPlayer((current) => current != player2 && get.damageEffect(current, player2, player2, "ice") <= -1)) {
-						return "③";
-					}
-					if (choices.includes("①") && player2.countCards("h") < player2.getHandcardLimit()) {
-						return "①";
-					}
-					if (choices.includes("②")) {
-						return "②";
-					}
-					return choices.includes("④") ? "④" : "cancel2";
-				})
-				.forResult();
-			const picked = result?.control;
+			const choiceList = labels.map((label, i) =>
+				usable.includes(label)
+					? `<span class="bluetext">${label}${texts[i]}</span>`
+					: `<span style="opacity:0.5">${label}${texts[i]}（${del.includes(i) ? "已删除" : "此牌不可执行"}）</span>`
+			);
+			let aiPick = "cancel2";
+			if (usable.includes("③") && game.hasPlayer((current) => current != player && get.damageEffect(current, player, player, "ice") <= -1)) {
+				aiPick = "③";
+			} else if (usable.includes("①") && player.countCards("h") < player.getHandcardLimit()) {
+				aiPick = "①";
+			} else if (usable.includes("②")) {
+				aiPick = "②";
+			} else if (usable.includes("④")) {
+				aiPick = "④";
+			}
+			let picked;
+			if (usable.length === 1) {
+				const index = labels.indexOf(usable[0]);
+				const go = await player
+					.chooseBool(`忌刻：是否执行${usable[0]}${texts[index]}，然后删除此项？`)
+					.set("prompt2", choiceList.join("<br>"))
+					.set("ai", () => aiPick === usable[0])
+					.forResult();
+				if (go?.bool) picked = usable[0];
+			} else {
+				const result = await player
+					.chooseControl(...usable, "cancel2")
+					.set("prompt", "忌刻：选择执行一项，然后删除此项")
+					.set("choiceList", choiceList)
+					.set("ai", () => aiPick)
+					.forResult();
+				picked = result?.control;
+			}
 			if (!picked || picked === "cancel2" || !usable.includes(picked)) {
 				return;
 			}
@@ -5216,13 +5232,23 @@ qunyou_huiqing: {
 				if (!candidates.length) {
 					return;
 				}
-				const sub = await player
-					.chooseControl(...candidates.map((j) => labels[j]), "cancel2")
-					.set("prompt", "忌刻：选择一项恢复并执行")
-					.set("choiceList", candidates.map((j) => `<span class="bluetext">恢复${labels[j]}${texts[j]}</span>`))
-					.set("ai", () => _status.event.controls.slice().remove("cancel2")[0])
-					.forResult();
-				const restore = sub?.control;
+				let restore;
+				if (candidates.length === 1) {
+					const label = labels[candidates[0]];
+					const go = await player
+						.chooseBool(`忌刻：是否恢复并执行${label}${texts[candidates[0]]}？`)
+						.set("ai", () => true)
+						.forResult();
+					if (go?.bool) restore = label;
+				} else {
+					const sub = await player
+						.chooseControl(...candidates.map((j) => labels[j]), "cancel2")
+						.set("prompt", "忌刻：选择一项恢复并执行")
+						.set("choiceList", candidates.map((j) => `<span class="bluetext">恢复${labels[j]}${texts[j]}</span>`))
+						.set("ai", () => _status.event.controls.slice().remove("cancel2")[0])
+						.forResult();
+					restore = sub?.control;
+				}
 				if (!restore || !candidates.map((j) => labels[j]).includes(restore)) {
 					return;
 				}
@@ -8037,17 +8063,27 @@ qunyou_qinzhan_attack: {
 			if (!sides.top) sideNames.push("牌堆顶");
 			if (!sides.bottom) sideNames.push("牌堆底");
 			if (!sideNames.length) return;
-			const result = await player
-				.chooseControl(sideNames.concat("cancel2"))
-				.set(
-					"prompt",
-					`淇禳：是否将${get.translation(cards[0])}${cards.length > 1 ? "等牌" : ""}置于${sideNames.join("或")}？`
-				)
-				.set("ai", () => (sideNames.includes("牌堆底") ? "牌堆底" : "cancel2"))
-				.forResult();
-			if (!result || result.control == "cancel2") return;
+			let side = null;
+			if (sideNames.length === 1) {
+				const go = await player
+					.chooseBool(`淇禳：是否将${get.translation(cards[0])}${cards.length > 1 ? "等牌" : ""}置于${sideNames[0]}？`)
+					.set("ai", () => sideNames[0] === "牌堆底")
+					.forResult();
+				if (go?.bool) side = sideNames[0];
+			} else {
+				const result = await player
+					.chooseControl(sideNames.concat("cancel2"))
+					.set(
+						"prompt",
+						`淇禳：是否将${get.translation(cards[0])}${cards.length > 1 ? "等牌" : ""}置于${sideNames.join("或")}？`
+					)
+					.set("ai", () => (sideNames.includes("牌堆底") ? "牌堆底" : "cancel2"))
+					.forResult();
+				if (result?.control !== "cancel2") side = result.control;
+			}
+			if (!side) return;
 			player.logSkill("qunyou_qirang");
-			if (result.control == "牌堆顶") {
+			if (side == "牌堆顶") {
 				await game.cardsGotoPile(cards, "insert");
 				game.log(player, "将", cards, "置于了牌堆顶");
 			} else {
@@ -8386,8 +8422,27 @@ qunyou_qiwu: {
 		},
 	},
 	// === 权惘 ===
+	// 模型（用户定稿）：视为装备着全场除坐骑外的武器/防具/宝物——即获得它们的**一次性效果**（trigger 类技能），
+	// 到该技能自己的时机触发时，须重铸全部♥牌作为代价才能发动；持续类效果（mod/enable）**不生效**，
+	// 故连弩（效果在 mod）、木牛（enable 主动技）天然不在借用范围，无需任何名单。
 	qunyou_quanwang: {
 		audio: 2,
+		// 记录「已发动过效果的装备名」：描述里"若你发动过同名效果"需要有处可查，
+		// 同时让玩家能看到哪些装备效果已被记录过。
+		mark: true,
+		marktext: "惘",
+		intro: {
+			// 引擎：标记浮窗在创建时固定 node.info，intro.content 读的是 storage 快照，
+			// 所以每次记录后都要 markSkill(name, true) 重新同步 storage 才会刷新（见 content ③）。
+			content(storage, player) {
+				const used = player.storage.qunyou_quanwang_used;
+				if (!Array.isArray(used) || !used.length) {
+					return "还未发动过任何装备效果：下次发动不会触发后续。";
+				}
+				const names = [...new Set(used)].map(name => `【${get.translation(name)}】`).join("、");
+				return `已发动过效果的装备：${names}。再次发动同名装备效果时，须翻面${player.hasSkill("qunyou_daimang") ? "或失去【殆鋩】" : ""}。`;
+			},
+		},
 		init(player) {
 			if (!Array.isArray(player.storage.qunyou_quanwang_used)) {
 				player.storage.qunyou_quanwang_used = [];
@@ -8398,10 +8453,17 @@ qunyou_qiwu: {
 			// 初始建立装备效果镜像
 			player.addSkill("qunyou_quanwang_sync");
 			lib.skill.qunyou_quanwang.syncMirrors(player);
+			// init 时标记尚未创建（addSkill 里 init 早于 mark），这里补挂一次；
+			// 传 true 才会 syncStorage，否则浮窗内容停在旧快照
+			player.markSkill("qunyou_quanwang", true);
 		},
 		group: ["qunyou_quanwang_sync"],
 		syncDisable(player) {},
 		syncMirrors(player) {
+			// 重入保护：借来的效果结算中会重铸♥牌 → 产生 lose 事件 → 再次触发 sync。
+			// 此时绝不能移除正在执行的镜像（removeSkill 会打断 content 后续的上升一格等逻辑），
+			// 等结算完再统一重算。
+			if (player._qunyou_quanwang_flowing) return;
 			// 自初始化存储：不依赖 init 的调用顺序
 			if (!Array.isArray(player.storage.qunyou_quanwang_used)) {
 				player.storage.qunyou_quanwang_used = [];
@@ -8409,22 +8471,29 @@ qunyou_qiwu: {
 			if (!Array.isArray(player.storage.qunyou_quanwang_mirrors)) {
 				player.storage.qunyou_quanwang_mirrors = [];
 			}
-			// 收集当前场上非坐骑装备的可发动技能（有触发时机、非静默内部技）
-			// 排除 mod 状态类（连弩/方天画戟，content 为空壳，没有发动时机）；
-			// 排除以装备/失去结算自身状态为时机的技能（天机图/锦盒等 equipAfter/loseAfter 类）——
-			// 这类时机与 sync 同频派发，借用会在装备结算内嵌套 flow 导致无限递归
+			// 收集当前场上非坐骑装备的「一次性效果」技能。
+			// 客观判据（不是名单，自定义装备同样适用）：
+			//   ① info.trigger 存在 —— 有可借的时机；
+			//   ② info.content 是函数 —— 有时机内可执行的效果；
+			//   ③ 无 info.mod —— 持续类效果都写在 mod 里（如连弩 mod.cardUsable），
+			//      本技能只借"一次性效果"，持续效果不生效，故带 mod 的不借（连弩因此天然排除）；
+			//   ④ 无 info.enable —— enable 是主动技（如木牛 enable:"phaseUse"），不是触发类，天然排除；
+			//   ⑤ 排除以装备/失去结算自身状态为时机的技能（equipAfter/loseAfter 类）——
+			//      这类时机与 sync 同频派发，借用会在装备结算内嵌套触发导致无限递归。
 			const selfSettleEvents = ["equipAfter", "loseAfter", "loseAsyncAfter", "dieAfter"];
 			const candidates = [];
 			for (const target of game.filterPlayer()) {
 				for (const card of target.getCards("e")) {
 					const st = get.subtype(card);
+					// equip3/equip4 = 进攻/防御坐骑，描述明确排除
 					if (st == "equip3" || st == "equip4") continue;
 					for (const s of get.skillsFromEquips([card])) {
 						const info = lib.skill[s];
-						const triggersSelfSettle = info && info.trigger && Object.values(info.trigger).some(evts => (Array.isArray(evts) ? evts : [evts]).some(e => selfSettleEvents.includes(e)));
-						if (info && info.trigger && !info.silent && !info.mod && !triggersSelfSettle && !candidates.includes(s)) {
-							candidates.push(s);
-						}
+						if (!info || !info.trigger || typeof info.content != "function") continue;
+						if (info.mod || info.enable) continue;
+						const triggersSelfSettle = Object.values(info.trigger).some(evts => (Array.isArray(evts) ? evts : [evts]).some(e => selfSettleEvents.includes(e)));
+						if (triggersSelfSettle) continue;
+						if (!candidates.includes(s)) candidates.push(s);
 					}
 				}
 			}
@@ -8444,21 +8513,44 @@ qunyou_qiwu: {
 				const m = "qunyou_quanwang_m_" + s;
 				if (owned.includes(m)) continue;
 				if (!lib.skill[m]) {
+					// trigger 角色字段改写为 player：借用后"你"就是技能持有者，
+					// 引擎按 `player !== event[role]` 派发（library/index.js:10524-10526），
+					// 原技能写 target/source 的（如藤甲1/3、仁王盾）在借用语境下都应落在"你"身上。
+					// 注意：原 trigger 可能同时有多个角色键（player/target/source），统一并入 player 时
+					// 必须**合并数组**而不是直接赋值，否则后者会覆盖前者、丢掉时机。
+					const rewriteTrigger = (trigger) => {
+						const next = {};
+						const push = (role, val) => {
+							const list = Array.isArray(val) ? val.slice(0) : [val];
+							if (!next[role]) next[role] = list;
+							else {
+								next[role] = (Array.isArray(next[role]) ? next[role] : [next[role]]).slice(0);
+								for (const v of list) if (!next[role].includes(v)) next[role].push(v);
+							}
+						};
+						for (const role of Object.keys(trigger)) {
+							push(role === "global" ? "global" : "player", trigger[role]);
+						}
+						return next;
+					};
 					lib.skill[m] = {
 						charlotte: true,
-						trigger: lib.skill[s].trigger,
-						forced: true,
+						trigger: rewriteTrigger(lib.skill[s].trigger),
+						// ★ 可选发动：原为 forced:true，会在自动重铸♥牌之后才弹询问。
+						// 现在把「是否发动」放在 cost（唯一的询问入口），重铸下沉到 content，
+						// 取消时既不重铸、也不推进技能位置、也不记录效果。
 						popup: false,
 						silent: true,
 						filter(event, player) {
 							if (!player.hasSkill("qunyou_quanwang")) return false;
 							if (player._qunyou_quanwang_flowing) return false;
+							// 同一触发事件只结算一次（多镜像同时命中时由首个执行）
 							if (event._qunyou_quanwang_done) return false;
-							// 手牌区有可重铸的❤牌（只看"h"：重铸已装备的牌会让装备离场，再次派发 equipAfter 造成递归）
-							if (!player.countCards("h", card => get.suit(card) == "heart" && lib.filter.cardRecastable(card, player))) return false;
-							// 该装备仍在场上
+							// 重铸代价：必须有可重铸的♥牌（含手牌区与装备区，用户定稿"含 he 区域"）
+							if (!player.countCards("he", card => get.suit(card) == "heart" && lib.filter.cardRecastable(card, player))) return false;
+							// 该装备仍在场上（效果来源消失则不可借）
 							if (!game.hasPlayer(target => target.getCards("e").some(card => get.skillsFromEquips([card]).includes(s)))) return false;
-							// 装备技能自身 filter 以“自己语境”复评（异常按不可发动处理）
+							// 原技能自身 filter 以"你"为语境复评（异常按不可发动处理）
 							const equipInfo = lib.skill[s];
 							if (equipInfo.filter) {
 								try {
@@ -8467,97 +8559,81 @@ qunyou_qiwu: {
 									return false;
 								}
 							}
-							(event.qunyou_quanwang_candidates ??= new Set()).add(s);
 							return true;
 						},
+						// 找到当前提供该效果的装备牌（可能已易主，每次现查）
+						equipCardOf() {
+							return game.filterPlayer(target2 => target2.getCards("e").some(card => get.skillsFromEquips([card]).includes(s)))
+								.map(target2 => target2.getCards("e").find(card => get.skillsFromEquips([card]).includes(s)))
+								.find(Boolean);
+						},
+						async cost(event, trigger, player) {
+							const card = lib.skill[m].equipCardOf();
+							const equipName = card ? get.translation(card.name) : get.translation(s);
+							const hearts = player.getCards("he", c => get.suit(c) == "heart" && lib.filter.cardRecastable(c, player));
+							// 已发动过同名效果 → 后果提前告知，玩家可据此决定是否仍要发动
+							let warn = "";
+							if (card && player.getStorage("qunyou_quanwang_used").includes(card.name)) {
+								warn = `<br><span class="yellowtext">你发动过同名效果：${equipName}，本次结算后将须翻面${player.hasSkill("qunyou_daimang") ? "或失去【殆鋩】" : ""}。</span>`;
+							}
+							const prompt = `权惘：是否重铸所有♥牌（${hearts.length}张），发动【${equipName}】的效果？${warn}`;
+							// 与原生 cost 写法一致：取消 → 无 bool，引擎直接 return，不进入 content
+							event.result = await player.chooseBool(prompt).set("ai", () => {
+								// 装备效果本身值得一用，且♥牌可再摸回；已发动过（要翻面）时更保守
+								const equipId = card ? card.name : s;
+								const costly = player.getStorage("qunyou_quanwang_used").includes(equipId);
+								// 只能翻面时，残局（场上角色≤2）翻面的损失最大，不主动付这个代价
+								if (costly && !player.hasSkill("qunyou_daimang")) {
+									return false;
+								}
+								return true;
+							}).forResult();
+						},
 						async content(event, trigger, player) {
-							// 同一事件只跑一次选择流程（多镜像同时命中时由首个执行）
-							if (trigger._qunyou_quanwang_done) return;
 							trigger._qunyou_quanwang_done = true;
-							// 候选由各镜像 filter 写在触发事件上（content 的 event 是技能事件，不是触发事件）
-							const candidates = Array.from(trigger.qunyou_quanwang_candidates || []);
-							await lib.skill.qunyou_quanwang.flow(trigger, player, candidates);
+							player._qunyou_quanwang_flowing = true;
+							try {
+								// ① 代价：重铸所有♥牌（含 he 区）
+								const hearts = player.getCards("he", card => get.suit(card) == "heart" && lib.filter.cardRecastable(card, player));
+								if (hearts.length) await player.recast(hearts);
+								// ② 同名效果惩罚：发动过同名效果 → 翻面或失去〖殆鋩〗
+								const equipName = lib.skill[m].equipCardOf()?.name;
+								if (equipName && player.getStorage("qunyou_quanwang_used").includes(equipName)) {
+									const options = ["翻面"];
+									if (player.hasSkill("qunyou_daimang")) options.push("失去殆鋩");
+									const pen = await player
+										.chooseControl(options)
+										.set("prompt", "权惘：你发动过同名效果")
+										.set("ai", () => (player.hasSkill("qunyou_daimang") ? options[options.length - 1] : options[0]))
+										.forResult();
+									if (pen.control == "翻面") await player.turnOver();
+									else player.removeSkill("qunyou_daimang");
+								}
+								// ③ 记录（mark 同步刷新）：首次发动没有后续，靠这里区分
+								if (equipName) {
+									player.storage.qunyou_quanwang_used.push(equipName);
+									// 第二个参数 true = syncStorage，浮窗内容才会反映最新已发动列表
+									player.markSkill("qunyou_quanwang", true);
+								}
+								// ④ 以"你"为语境结算原装备效果（同一触发事件）
+								const info = lib.skill[s];
+								if (info?.content) {
+									const skillEvent = game.createEvent(s + "_quanwang");
+									skillEvent.player = player;
+									skillEvent._trigger = trigger;
+									skillEvent.setContent(info.content);
+									await skillEvent.forResult();
+								}
+								// ⑤ 权惘上升一格
+								lib.qunyou_skillMove(player, "qunyou_quanwang", 1);
+							} finally {
+								player._qunyou_quanwang_flowing = false;
+							}
 						},
 					};
 				}
 				player.addSkill(m);
 				owned.push(m);
-			}
-		},
-		async flow(trigger, player, candidates) {
-			// 重入保护：flow 内的重铸/结算可能再次派发装备/失去事件，任何路径都不允许嵌套发动
-			if (player._qunyou_quanwang_flowing) return;
-			player._qunyou_quanwang_flowing = true;
-			try {
-				await lib.skill.qunyou_quanwang.flowInner(trigger, player, candidates);
-			} finally {
-				player._qunyou_quanwang_flowing = false;
-			}
-		},
-		async flowInner(trigger, player, candidates) {
-			let activated = 0;
-			while (true) {
-				const hearts = player.getCards("h", card => get.suit(card) == "heart" && lib.filter.cardRecastable(card, player));
-				if (!hearts.length) break;
-				// 牌面列表：场上装备着候选效果的装备牌（同名去重）
-				const equipCards = [];
-				for (const target of game.filterPlayer()) {
-					for (const card of target.getCards("e")) {
-						const st = get.subtype(card);
-						if (st == "equip3" || st == "equip4") continue;
-						if (!get.skillsFromEquips([card]).some(s => candidates.includes(s))) continue;
-						if (equipCards.some(c => c.name == card.name)) continue;
-						equipCards.push(card);
-					}
-				}
-				if (!equipCards.length) break;
-				const result = await player
-					.chooseButton([`权惘：是否重铸所有❤牌（${hearts.length}张），发动一个装备效果？`, [equipCards, "card"]])
-					.set("ai", button => {
-						// 粗略估值：有效果的装备牌优先，装备价值低者优先
-						const cardx = button.link;
-						return get.skillsFromEquips([cardx]).some(s => candidates.includes(s)) ? 2 - get.value(cardx) / 10 : 0;
-					})
-					.forResult();
-				if (!result?.bool || !result.links?.length) break;
-				const equipCard = result.links[0];
-				// 重铸当前所有❤牌（仅手牌区）
-				const currentHearts = player.getCards("h", card => get.suit(card) == "heart" && lib.filter.cardRecastable(card, player));
-				if (currentHearts.length) {
-					await player.recast(currentHearts);
-				}
-				// 结算所选装备效果（自己语境）
-				const skills = get.skillsFromEquips([equipCard]).filter(s => candidates.includes(s));
-				for (const skillId of skills) {
-					const info = lib.skill[skillId];
-					if (!info || !info.content) continue;
-					// 发动过同名效果：翻面或失去〖殆鋩〗（效果照常发动）
-					if (player.getStorage("qunyou_quanwang_used").includes(equipCard.name)) {
-						const options = ["翻面"];
-						if (player.hasSkill("qunyou_daimang")) options.push("失去殆鋩");
-						const pen = await player
-							.chooseControl(options)
-							.set("prompt", "权惘：你发动过同名效果")
-							.set("ai", () => (player.hasSkill("qunyou_daimang") ? options[options.length - 1] : options[0]))
-							.forResult();
-						if (pen.control == "翻面") {
-							await player.turnOver();
-						} else {
-							player.removeSkill("qunyou_daimang");
-						}
-					}
-					player.storage.qunyou_quanwang_used.push(equipCard.name);
-					const skillEvent = game.createEvent(skillId + "_quanwang");
-					skillEvent.player = player;
-					skillEvent._trigger = trigger;
-					skillEvent.setContent(info.content);
-					await skillEvent.forResult();
-					activated++;
-				}
-			}
-			// 每次发动流程结束：权惘上升一格
-			if (activated) {
-				qunyou_skillMove(player, "qunyou_quanwang", 1);
 			}
 		},
 		subSkill: {
@@ -9037,7 +9113,7 @@ qunyou_sc1_guanyong_cleanup: {
         for (const card of cards) {
             if (get.itemtype(card) == "card" && card.storage?.qunyou_sc1_guanyong_plus) {
                 delete card.storage.qunyou_sc1_guanyong_plus;
-                card.removeGaintag("qunyou_sc1_guanyong_mark");
+                player.removeGaintag("qunyou_sc1_guanyong_mark", card);
             }
         }
     },
@@ -9073,7 +9149,10 @@ qunyou_sc1_guanyong_modifier: {
     },
     content(event, trigger, player) {
         trigger.num++; // 伤害值或回复量 +1
-        trigger.card.removeGaintag("qunyou_sc1_guanyong_mark");
+        // 「应势/冠勇」标记以 gaintag 形式挂在真实牌上；trigger.card 可能是虚拟牌（无 removeGaintag 方法），
+        // 故改走 player.removeGaintag，并对虚拟牌取其底牌清理（真实牌上从未打过标记也无副作用）
+        const markCards = get.itemtype(trigger.card) == "card" ? [trigger.card] : (trigger.card.cards || []).filter((c) => get.itemtype(c) == "card");
+        if (markCards.length) player.removeGaintag("qunyou_sc1_guanyong_mark", markCards);
         delete trigger.card.storage.qunyou_sc1_guanyong_plus;
         game.log(trigger.card, "受到【冠勇】加成，效果+1");
     },
@@ -10376,22 +10455,22 @@ qunyou_shangbing: {
 			},
 		},
 		enable: "chooseToUse",
-		filterCard(card) {
-			if (get.position(card) != "h") return false;
-			return ["tao", "jiu"].includes(get.name(card));
-		},
+		// 同过实：顶层不写 filterCard / selectCard / position，素材交给 backup 承担，
+		// 否则会出现「点按钮 → 选牌 → 选牌面 → 再选牌」的两轮选牌。
 		viewAsFilter(player) {
 			return player.countCards("h", (card) => ["tao", "jiu"].includes(get.name(card))) > 0;
 		},
-		selectCard: 1,
-		position: "h",
 		chooseButton: {
 			dialog(event, player) {
 				const list = [
 					["锦囊", "", "zengbin"],
 					["锦囊", "", "binglinchengxiax"],
 				].filter((info) => event.filterCard(get.autoViewAs({ name: info[2], isCard: true }, "unsure"), player, event));
-				return ui.create.dialog("祈征：将一张【桃】或【酒】当作", [list, "vcard"], "hidden");
+				if (!list.length) return ui.create.dialog("祈征：将一张【桃】或【酒】当作", "hidden");
+				const dialog = ui.create.dialog("祈征：将一张【桃】或【酒】当作", [list, "vcard"], "hidden");
+				// 只有一个可选牌面时自动选中（原生标准写法：猘锋 newjiang.js:556、烈志 bingshi.js:2900）
+				dialog.direct = true;
+				return dialog;
 			},
 			filter(button, player) {
 				const evt = get.event().getParent();
@@ -10922,8 +11001,14 @@ qunyou_shangbing: {
 					prompt: `同弦：使用一张${get.translation(type)}牌`,
 					position: "hs",
 					forced: true,
-					filterCard(card, player) {
-						return lib.qunyou_tongxian_canUse(player, card, get.event().qunyou_tongxian_type);
+					// ⚠️ P103：filterCard 会被引擎的可用性预检用**别的事件**调用（hasUsableCard / Check.card /
+					//    各 filterTrigger），此时 get.event().qunyou_tongxian_type 是 undefined ⇒ 传进 canUse 会误判。
+					//    用引擎传入的 event 形参 + 父链兜底，取不到就安全返回 false。
+					filterCard(card, player, event) {
+						const evt = event || get.event();
+						const type2 = evt?.qunyou_tongxian_type || (typeof evt?.getParent === "function" ? evt.getParent()?.qunyou_tongxian_type : null);
+						if (!type2) return false;
+						return lib.qunyou_tongxian_canUse(player, card, type2);
 					},
 				})
 				.set("qunyou_tongxian_type", type)
@@ -10967,6 +11052,7 @@ qunyou_shangbing: {
 		limited: true,
 		skillAnimation: true,
 		animationColor: "fire",
+		popup: false,
 		trigger: { global: "useCard" },
 		filter(event, player) {
 			// 即时牌（基本牌或普通锦囊牌）指定唯一目标时
@@ -10981,10 +11067,13 @@ qunyou_shangbing: {
 			// AI：仅对队友发动
 			return event.player !== player && event.player?.isIn?.() && get.attitude(player, event.player) > 0;
 		},
-		async content(event, trigger, player) {
+		async cost(event, trigger, player) {
 			const user = trigger.player;
 			const candidates = lib.qunyou_touxie_candidates(trigger.card, user, trigger.targets);
-			if (!candidates.length) return;
+			if (!candidates.length) {
+				event.result = { bool: false };
+				return;
+			}
 			const max = Math.min(candidates.length, player.countCards("he"));
 			// 交给使用者的牌，其数量即为此牌增加的目标数
 			const giveResult = await player
@@ -10992,7 +11081,10 @@ qunyou_shangbing: {
 				.set("prompt", `投协：交给${get.translation(user)}若干张牌（至多${get.cnNumber(max)}张）`)
 				.set("ai", (card) => 6 - get.value(card))
 				.forResult();
-			if (!giveResult?.bool || !giveResult.cards?.length) return;
+			if (!giveResult?.bool || !giveResult.cards?.length) {
+				event.result = { bool: false };
+				return;
+			}
 			const num = giveResult.cards.length;
 			// 为此牌增加等量目标
 			const targetResult = await player
@@ -11006,13 +11098,30 @@ qunyou_shangbing: {
 				.set("user", user)
 				.set("ai", (target) => get.effect(target, get.event().cardx, get.event().user, get.event().player))
 				.forResult();
-			if (!targetResult?.bool || targetResult.targets?.length !== num) return;
-			const added = targetResult.targets.slice();
+			if (!targetResult?.bool || targetResult.targets?.length !== num) {
+				event.result = { bool: false };
+				return;
+			}
+			event.result = {
+				bool: true,
+				cost_data: {
+					cards: giveResult.cards.slice(),
+					targets: targetResult.targets.slice(),
+				},
+			};
+		},
+		async content(event, trigger, player) {
+			const { cards, targets } = event.cost_data || {};
+			if (!cards?.length || !targets?.length) return;
+			const user = trigger.player;
+			const num = cards.length;
+			const added = targets.slice();
 			player.awakenSkill(event.name);
+			player.logSkill(event.name);
 			// 横置
 			if (!player.isLinked()) await player.link(true);
 			// 交给使用者
-			await player.give(giveResult.cards.slice(), user);
+			await player.give(cards.slice(), user);
 			// 为此牌增加目标
 			for (const target of added) {
 				if (!trigger.targets.includes(target)) trigger.targets.push(target);
@@ -17799,7 +17908,701 @@ qunyou_zhixuan: {
 		await player.recover();
 	},
 },
+// === 凌烈 ===
+qunyou_linglie: {
+	audio: 2,
+	enable: ["chooseToUse", "chooseToRespond"],
+	hiddenCard(player, name) {
+		if (name === "tao") return lib.qunyouLinglieCan(player, 0);
+		if (name === "sha") return lib.qunyouLinglieCan(player, 1);
+		if (name === "shan") return lib.qunyouLinglieCan(player, 2);
+		if (name === "wuxie") return lib.qunyouLinglieCan(player, 3) && player.countCards("h") > 0;
+		if (name === "juedou") return lib.qunyouLinglieCan(player, 4);
+		return false;
+	},
+	filter(event, player) {
+		if (event.skill === "qunyou_linglie" || event._skill === "qunyou_linglie") return true;
+		if (typeof event.filterCard !== "function") return false;
+		return lib.qunyouLinglieList(event, player).length > 0;
+	},
+	chooseButton: {
+		dialog(event, player) {
+			const list = lib.qunyouLinglieList(event, player);
+			if (!list.length) return ui.create.dialog("凌烈：没有可视为使用的牌");
+			const dialog = ui.create.dialog("凌烈", [list, "vcard"]);
+			if (list.length === 1) dialog.direct = true;
+			return dialog;
+		},
+		check(button) {
+			const name = button.link[2];
+			const evt = get.event();
+			const parent = typeof evt?.getParent === "function" ? evt.getParent() : null;
+			if (!parent || parent.name === "chooseToRespond" || parent.type !== "phase") {
+				return name === "juedou" ? 0.5 : 1;
+			}
+			const player = get.player();
+			if (name === "juedou" && player.hp <= 1) return 0;
+			return player.getUseValue(new lib.element.VCard({ name, isCard: true }));
+		},
+		backup(links, player) {
+			const name = links[0][2];
+			const base = {
+				audio: "qunyou_linglie",
+				viewAs: { name, isCard: true },
+				popname: true,
+				log: false,
+			};
+			if (name === "wuxie") {
+				return {
+					...base,
+					filterCard: true,
+					position: "h",
+					selectCard: [1, Infinity],
+					ai1(card) {
+						if (ui.selected.cards.length > 0) return -1;
+						return 8 - get.value(card);
+					},
+					async precontent(event, trigger, player2) {
+						player2.logSkill("qunyou_linglie");
+						const stat = player2.getStat("skill");
+						stat.qunyou_linglie_3 = (stat.qunyou_linglie_3 || 0) + 1;
+					},
+				};
+			}
+			const branchMap = { tao: 0, sha: 1, shan: 2, juedou: 4 };
+			const idx = branchMap[name] ?? 1;
+			return {
+				...base,
+				filterCard: () => false,
+				selectCard: -1,
+				async precontent(event, trigger, player2) {
+					player2.logSkill("qunyou_linglie");
+					const stat = player2.getStat("skill");
+					const key = `qunyou_linglie_${idx}`;
+					stat[key] = (stat[key] || 0) + 1;
+					if (name === "tao") {
+						event.result._apply_args = { qunyou_linglie_adjust: true };
+					} else if (name === "sha") {
+						event.result._apply_args = { qunyou_linglie_directHit: true };
+					} else if (name === "shan") {
+						event.result._apply_args = { qunyou_linglie_draw: true };
+					} else if (name === "juedou") {
+						await player2.loseHp();
+					}
+				},
+			};
+		},
+		prompt(links) {
+			const name = links[0][2];
+			if (name === "tao") return "凌烈：视为使用一张【桃】并将手牌调整至体力上限";
+			if (name === "sha") return "凌烈：视为使用或打出不可响应的【杀】";
+			if (name === "shan") return "凌烈：视为使用或打出【闪】并摸一张牌";
+			if (name === "wuxie") return "凌烈：将任意张手牌当【无懈可击】使用";
+			return "凌烈：失去1点体力，视为使用【决斗】";
+		},
+	},
+	group: ["qunyou_linglie_directHit", "qunyou_linglie_draw", "qunyou_linglie_adjust"],
+	subSkill: {
+		directHit: {
+			charlotte: true,
+			priority: 10,
+			forced: true,
+			popup: false,
+			trigger: { player: "useCard" },
+			filter(event) {
+				return !!event.qunyou_linglie_directHit;
+			},
+			async content(event, trigger) {
+				game.log(trigger.card, "不可响应");
+				trigger.directHit.addArray(game.players);
+			},
+		},
+		draw: {
+			charlotte: true,
+			forced: true,
+			popup: false,
+			silent: true,
+			trigger: { player: ["useCard", "respond"] },
+			filter(event) {
+				return !!event.qunyou_linglie_draw;
+			},
+			async content(event, trigger, player) {
+				await player.draw();
+			},
+		},
+		adjust: {
+			charlotte: true,
+			forced: true,
+			popup: false,
+			silent: true,
+			trigger: { player: "useCard" },
+			filter(event) {
+				return !!event.qunyou_linglie_adjust;
+			},
+			async content(event, trigger, player) {
+				await lib.qunyou_adjustHandTo(player, player.maxHp);
+			},
+		},
+	},
+	ai: {
+		respondSha: true,
+		respondShan: true,
+		save: true,
+		directHit_ai: true,
+		skillTagFilter(player, tag, arg) {
+			if (tag === "save") return lib.qunyouLinglieCan(player, 0);
+			if (tag === "respondSha") return lib.qunyouLinglieCan(player, 1);
+			if (tag === "respondShan") return lib.qunyouLinglieCan(player, 2);
+			if (tag === "directHit_ai") {
+				if (!arg?.card) return false;
+				return arg.card.name === "sha" && arg.card.skill === "qunyou_linglie_backup";
+			}
+		},
+		order(item, player) {
+			const evt = _status.event;
+			if (!evt) return 3.1;
+			if (evt.name === "chooseToRespond" || evt.type !== "phase") return 4;
+			return 3.1;
+		},
+		result: { player: 1 },
+	},
+},
+// === 远筹 ===
+qunyou_yuanchou: {
+	audio: 2,
+	init() {
+		lib.skill.qunyou_yuanchou.patchBinglin();
+	},
+	patchBinglin() {
+		const info = lib.card?.binglinchengxiax;
+		if (!info || info.__qunyou_yuanchou_patched) return;
+		const origContent = info.content;
+		info.__qunyou_yuanchou_patched = true;
+		info.content = async function (event, trigger, player) {
+			const cfg = event.card?.storage?.qunyou_yuanchou;
+			const { target } = event;
+			const fallback = () => origContent.call(this, event, trigger, player);
+			if (!cfg || !player.isIn() || !target?.isIn()) return fallback();
+			const [minNum, maxNum] = cfg.range || [null, null];
+			const inRange = (card) => {
+				if (minNum == null || maxNum == null) return false;
+				const n = get.number(card);
+				return typeof n === "number" && n >= minNum && n <= maxNum;
+			};
+			event.showCards = get.cards(4, true);
+			await game.cardsGotoOrdering(event.showCards);
+			await player.showCards(event.showCards, `${get.translation(player)}使用了【${get.translation(event.card)}】`, true).set("clearArena", false);
+			if (player.isIn() && target.isIn() && event.showCards.length) {
+				for (const card of event.showCards.slice()) {
+					if ((get.name(card) === "sha" || inRange(card)) && player.canUse(card, target, false)) {
+						event.showCards.remove(card);
+						await player.useCard({ card, targets: [target], addCount: false });
+					}
+				}
+			}
+			const toTop = [];
+			const toBottom = [];
+			for (const card of event.showCards.slice()) {
+				if (!inRange(card) && player.isIn()) {
+					const res = await player
+						.chooseBool(`远筹：是否将${get.translation(card)}改为置于牌堆底？`)
+						.set("ai", () => get.value(card, player) < 5)
+						.forResult();
+					if (res?.bool) toBottom.push(card);
+					else toTop.push(card);
+				} else {
+					toTop.push(card);
+				}
+			}
+			game.broadcastAll(ui.clear);
+			if (toTop.length) {
+				await game.cardsGotoPile(toTop.reverse(), "insert");
+			}
+			if (toBottom.length) {
+				game.log(player, "将", toBottom, "置于牌堆底");
+				await game.cardsGotoPile(toBottom);
+			}
+		};
+	},
+	trigger: { global: "phaseZhunbeiBegin" },
+	filter(event, player) {
+		const actor = event.player;
+		if (!actor?.isIn()) return false;
+		if (actor !== player && !actor.isMaxHandcard()) return false;
+		if (ui.cardPile.childNodes.length + ui.discardPile.childNodes.length < 2) return false;
+		return actor.hasUseTarget({ name: "binglinchengxiax", isCard: true });
+	},
+	async cost(event, trigger, player) {
+		const actor = trigger.player;
+		const prompt =
+			actor === player
+				? get.prompt("qunyou_yuanchou")
+				: get.prompt("qunyou_yuanchou", actor);
+		const prompt2 =
+			actor === player
+				? "将牌堆底两张牌当【兵临城下】使用"
+				: `令${get.translation(actor)}将牌堆底两张牌当【兵临城下】使用`;
+		event.result = await player
+			.chooseBool(prompt, prompt2)
+			.set("ai", () => {
+				const att = get.attitude(player, actor);
+				if (att <= 0) return false;
+				return game.hasPlayer((cur) => cur !== actor && actor.canUse({ name: "binglinchengxiax", isCard: true }, cur) && get.attitude(player, cur) < 0);
+			})
+			.forResult();
+	},
+	async content(event, trigger, player) {
+		lib.skill.qunyou_yuanchou.patchBinglin();
+		const actor = trigger.player;
+		if (!actor?.isIn()) return;
+		const targetRes = await actor
+			.chooseTarget("远筹：选择【兵临城下】的目标", true, (card, player2, target) => actor.canUse({ name: "binglinchengxiax", isCard: true }, target))
+			.set("ai", (target) => get.effect(target, { name: "binglinchengxiax", isCard: true }, actor, actor))
+			.forResult();
+		if (!targetRes?.bool || !targetRes.targets?.length) return;
+		const target = targetRes.targets[0];
+		const bottomCards = get.bottomCards(2);
+		if (!bottomCards.length) return;
+		const nums = bottomCards.map((c) => get.number(c)).filter((n) => typeof n === "number");
+		const range = nums.length === 2 ? [Math.min(nums[0], nums[1]), Math.max(nums[0], nums[1])] : [null, null];
+		await actor.useCard(
+			{
+				name: "binglinchengxiax",
+				isCard: true,
+				storage: { qunyou_yuanchou: { range } },
+			},
+			bottomCards,
+			[target],
+			"qunyou_yuanchou"
+		);
+	},
+},
+// === 殊谋 ===
+qunyou_shumou: {
+	audio: 2,
+	trigger: { player: "damageEnd" },
+	filter(event, player) {
+		const lastDiscards = lib.qunyouShumouLastDiscards();
+		if (!lastDiscards.length) return false;
+		return game.hasPlayer((cur) => player.canCompare(cur, true));
+	},
+	async cost(event, trigger, player) {
+		const lastDiscards = lib.qunyouShumouLastDiscards();
+		if (!lastDiscards.length) return;
+		const targetRes = await player
+			.chooseTarget("殊谋：选择一名角色，用上次进入弃牌堆的牌与其拼点", (card, player2, target) => player2.canCompare(target, true))
+			.set("ai", (target) => {
+				const att = get.attitude(player, target);
+				return att < 0 ? 10 - att : -1;
+			})
+			.forResult();
+		if (!targetRes?.bool || !targetRes.targets?.length) return;
+		const target = targetRes.targets[0];
+		let chosenCard = lastDiscards[0];
+		if (lastDiscards.length > 1) {
+			const cardRes = await player
+				.chooseButton(["殊谋：选择用于拼点的牌", lastDiscards], true)
+				.set("ai", (button) => get.number(button.link) || 0)
+				.forResult();
+			if (!cardRes?.bool || !cardRes.links?.length) return;
+			chosenCard = cardRes.links[0];
+		}
+		event.result = {
+			bool: true,
+			targets: [target],
+			cost_data: { target, card: chosenCard },
+		};
+	},
+	async content(event, trigger, player) {
+		const { target, card: compareCard } = event.cost_data || {};
+		if (!target?.isIn() || !player.canCompare(target, true) || !compareCard || get.position(compareCard, true) !== "d") {
+			return;
+		}
+		const cmpRes = await player
+			.chooseToCompare(target)
+			.set("fixedResult", { [player.playerid]: compareCard })
+			.forResult();
+		if (!cmpRes || cmpRes.cancelled) return;
+		const pCard1 = cmpRes.player || compareCard;
+		const pCard2 = cmpRes.target;
+		const judgeRes = await player.judge().forResult();
+		const judgeCard = judgeRes?.card;
+		const three = [pCard1, pCard2, judgeCard].filter(Boolean);
+		const colors = three.map((c) => get.color(c));
+		const sameColor = three.length === 3 && (colors[0] === "red" || colors[0] === "black") && colors[0] === colors[1] && colors[1] === colors[2];
+		const winner = !cmpRes.tie && cmpRes.winner?.isIn() ? cmpRes.winner : null;
+		const validInstant = [];
+		if (sameColor && winner && winner.countCards("he") >= 3) {
+			const seen = new Set();
+			for (const c of three) {
+				const name = get.name(c);
+				const nature = get.nature(c) || "";
+				const type = get.type(c);
+				if ((type !== "basic" && type !== "trick") || name === "shan" || name === "wuxie") continue;
+				const key = `${name}|${nature}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				if (winner.hasUseTarget(get.autoViewAs({ name, nature }, "unsure"))) {
+					validInstant.push([type, nature, name]);
+				}
+			}
+		}
+		if (validInstant.length > 0) {
+			const changeRes = await player
+				.chooseBool(`殊谋：以上三张牌颜色相同，是否改为令${get.translation(winner)}将三张牌当其中一张即时牌使用？`)
+				.set("ai", () => get.attitude(player, winner) > 0)
+				.forResult();
+			if (changeRes?.bool) {
+				let picked = validInstant[0];
+				if (validInstant.length > 1) {
+					const btnRes = await winner
+						.chooseButton(["殊谋：选择要视为使用的即时牌", [validInstant, "vcard"]], true)
+						.set("ai", (button) => winner.getUseValue(new lib.element.VCard({ name: button.link[2], nature: button.link[1], isCard: true })) || 1)
+						.forResult();
+					if (!btnRes?.bool || !btnRes.links?.length) return;
+					picked = btnRes.links[0];
+				}
+				const [, vNature, vName] = picked;
+				const cardRes = await winner
+					.chooseCard("he", 3, true, `殊谋：选择三张牌当【${vNature ? get.translation(vNature) : ""}${get.translation(vName)}】使用`)
+					.set("ai", (c) => 6 - get.value(c, winner))
+					.forResult();
+				if (cardRes?.bool && cardRes.cards?.length === 3) {
+					const usedVcard = get.autoViewAs({ name: vName, nature: vNature }, cardRes.cards);
+					if (winner.hasUseTarget(usedVcard)) {
+						await winner.chooseUseTarget(usedVcard, cardRes.cards, true);
+					}
+				}
+				return;
+			}
+		}
+		// 默认：从仍在弃牌堆的三张牌中分配两张
+		const pool = three.filter((c) => get.position(c, true) === "d");
+		for (let i = 0; i < 2 && pool.length > 0; i++) {
+			let chosen = pool[0];
+			if (pool.length > 1) {
+				const pickRes = await player
+					.chooseButton([`殊谋：选择要分配的牌（第${i + 1}/2张）`, pool], true)
+					.set("ai", (button) => get.value(button.link, player))
+					.forResult();
+				if (!pickRes?.bool || !pickRes.links?.length) break;
+				chosen = pickRes.links[0];
+			}
+			const recvRes = await player
+				.chooseTarget(1, true, `殊谋：选择获得${get.translation(chosen)}的角色`)
+				.set("ai", (target) => get.attitude(player, target) * (get.value(chosen, target) + 1))
+				.forResult();
+			if (recvRes?.bool && recvRes.targets?.length) {
+				await recvRes.targets[0].gain(chosen, "gain2");
+			}
+			pool.remove(chosen);
+		}
+	},
+},
+// === 过实 ===
+// 描述：锁定技，你的锦囊牌只能当做“智囊”使用。当你成为锦囊牌的目标时，使用者须重铸一张锦囊牌使之无法被响应，
+//   否则取消之。
+//
+// 七问：
+//   谁   = ①前半段：你（把手里/装备区/判定区的锦囊牌强制改写成智囊名）；②后半段：使用者（须重铸）与
+//          你（成为目标方，触发者）。
+//   何时 = ①常驻改写 → mod.cardEnabled（封锁原牌名）+ chooseToUse 转化窗；
+//          ②「成为锦囊牌的目标时」→ target: "useCardToTargeted"（content.js:9366-9389 逐目标派发）。
+//   条件 = ①持有锦囊牌；②该牌是锦囊（get.type2 == "trick"）且目标是你本人。
+//   代价 = 无（锁定技，「须」由使用者承担）。
+//   效果 = ①锦囊牌只能当智囊牌使用；
+//          ②使用者重铸一张锦囊牌 → **整张牌**都无法被响应（用户定稿）；
+//            否则把「你」这个目标从这次结算里取消。
+//   持续 = ①常驻；②单次结算。
+//   边界 = 使用者没有其它锦囊牌可重铸 → 直接走「否则取消之」；
+//          同一张牌有多个目标时只询问一次（牌级效果，见 filter 里的 _qunyou_guoshi_done），
+//          无懈等无目标牌不进入本流程。
+//
+// 「只能当X使用」照原生界梁子 olliangzi（character/collab.js:2289-2310）与祈征 qunyou_qizheng：
+//   mod.cardEnabled 封锁使用窗 + mod.cardSavable 封锁濒死窗（两条链独立，缺一不可，
+//   见 技能工作流/docs/强制视为类技能写法.md §二）。
+//   封锁判据照 olliangzi：只认带 `cards` 数组的**实体牌**，转化出的虚拟牌天然放行，
+//   否则会把自己转化出的智囊牌一起封死（死锁）。
+// 「智囊」不写死三张：get.zhinangs() 读 lib.config.zhinang_tricks（get/index.js:841），
+//   实测配置含【过河拆桥】【无懈可击】【无中生有】【洞烛先机】四张，写死会漏牌。
+//   翻译里的「智囊」用 get.poptip("rule_zhinang")——原生统一写法
+//   （bingshi.js:7570 spmiaolve、shiji.js:11395 lingce、tw.js:30082 twylyanshi 等 12 处），
+//   该 poptip 定义在 noname/library/poptip.js:10，info 里也写明默认就是这四张。
+// 无懈的特殊性（技能工作流/docs/印牌类技能标准.md §3 轴④）：
+//   无懈不能主动使用，只在无懈窗（event.type == "wuxie"）里打出 ⇒ filter 必须按窗口分流，
+//   预检必须走 hiddenCard（hasWuxie 只认 hiddenCard / hiddenWuxie / 静态 viewAs.name=="wuxie"）。
+// 「无法被响应」= useEvent.directHit.addArray(全体)（原生 qiaoli character/sp.js:26077 整体加的写法）；
+//   directHit 在第 12 步被消费（content.js:9576，按目标逐个判 includes），
+//   晚于 useCardToTargeted（第 5 步），此处写入有效。
+// 「否则取消之」= useEvent.excluded.add(player)（原生同款见 threed_anzhi / ft_tongji）。
+qunyou_guoshi: {
+	audio: 2,
+	forced: true,
+	locked: true,
+	mod: {
+		// 照原生 olliangzi（collab.js:2293-2310）的判据：只封锁「实体锦囊牌」。
+		// 「cards 存在且是数组」= 这张牌的底牌在玩家区域里（实体牌）；转化出来的虚拟牌没有这个特征，
+		// 天然放行 —— 否则会把自己转化出的智囊牌也一起封掉（死锁）。
+		cardEnabled(card, player) {
+			if (!card || !Array.isArray(card.cards) || !card.cards.length) return;
+			// 转化目标名（智囊牌本身）放行
+			if (lib.qunyouGuoshiNames().includes(get.name(card))) return;
+			// 底牌里只要有一张是锦囊就算锦囊牌
+			if (!card.cards.some((c) => get.type2(c, player) == "trick")) return;
+			return false;
+		},
+		// 濒死求桃窗独立一条链（两条链缺一不可，见 强制视为类技能写法.md §二）
+		cardSavable(card, player) {
+			if (!card || !Array.isArray(card.cards) || !card.cards.length) return;
+			if (lib.qunyouGuoshiNames().includes(get.name(card))) return;
+			if (!card.cards.some((c) => get.type2(c, player) == "trick")) return;
+			return false;
+		},
+	},
+	enable: "chooseToUse",
+	// 无懈窗的通行证：hasWuxie 只认 hiddenCard / hiddenWuxie / 静态 viewAs.name=="wuxie"
+	hiddenCard(player, name) {
+		if (!lib.qunyouGuoshiNames().includes(name)) return false;
+		return lib.qunyouGuoshiMaterials(player).length > 0;
+	},
+	filter(event, player) {
+		// 技能点选后 filterCard 已被事件接管，首行放行（印牌类技能标准.md §0.4）
+		if (event.skill === "qunyou_guoshi" || event._skill === "qunyou_guoshi") return true;
+		if (typeof event.filterCard !== "function") return false;
+		const materials = lib.qunyouGuoshiMaterials(player);
+		if (!materials.length) return false;
+		// ① 这个窗口需不需要智囊名（函数式 viewAs 引擎不替我判牌名）
+		//    无懈只在无懈窗可用：event.type == "wuxie"（松烟 potsongyan character/bingshi.js:1632 同款）
+		const need = lib.qunyouGuoshiNames().filter((name) => {
+			if (name == "wuxie" && event.type != "wuxie") return false;
+			if (name != "wuxie" && event.type == "wuxie") return false;
+			return event.filterCard(get.autoViewAs({ name, isCard: true }, "unsure"), player, event);
+		});
+		if (!need.length) return false;
+		return true;
+	},
+	// ⚠️ 顶层**不写** selectCard / position / filterCard。
+	// 顶层写这些 = 告诉引擎「点技能按钮前必须先选牌」，于是出现
+	// 「点按钮 → 选牌 → 选牌面 → 再选牌」的两轮选牌。
+	// 原生转化技（猘锋 dczhifeng character/newjiang.js:488-527、清严 potqingyan bingshi.js）顶层都只有
+	// enable + filter + viewAsFilter + chooseButton，素材由 backup 的 filterCard/selectCard 承担。
+	viewAsFilter(player) {
+		return lib.qunyouGuoshiMaterials(player).length > 0;
+	},
+	chooseButton: {
+		dialog(event, player) {
+			const list = lib
+				.qunyouGuoshiNames()
+				.filter((name) => {
+					if (name == "wuxie" && event.type != "wuxie") return false;
+					if (name != "wuxie" && event.type == "wuxie") return false;
+					return event.filterCard(get.autoViewAs({ name, isCard: true }, "unsure"), player, event);
+				})
+				.map((name) => ["锦囊", "", name]);
+			if (!list.length) return ui.create.dialog("过实：将一张锦囊牌当作", "hidden");
+			const dialog = ui.create.dialog("过实：将一张锦囊牌当作", [list, "vcard"], "hidden");
+			// 只有一个可选牌面时自动选中，不再让玩家点一次（原生标准写法：
+			// 猘锋 dczhifeng character/newjiang.js:556、烈志 pot_liezhi bingshi.js:2900、清严 potqingyan bingshi.js:3005）。
+			// 印【无懈可击】这种只剩一个候选的窗口，这一步就是多余的点击。
+			dialog.direct = true;
+			return dialog;
+		},
+		filter(button, player) {
+			const evt = get.event().getParent();
+			return evt.filterCard(get.autoViewAs({ name: button.link[2], isCard: true }, "unsure"), player, evt);
+		},
+		check(button) {
+			const evt = get.event().getParent();
+			if (evt.type == "wuxie") return 9 - get.value({ name: button.link[2] });
+			if (evt.type != "phase") return 1;
+			return get.player().getUseValue(get.autoViewAs({ name: button.link[2], isCard: true }), null, true);
+		},
+		backup(links, player) {
+			const name = links[0][2];
+			return {
+				audio: "qunyou_guoshi",
+				// 照原生猘锋 dczhifeng（character/newjiang.js:612-664）/ 清严 potqingyan（bingshi.js:3008-3031）：
+				// backup 正常带 filterCard + selectCard，选完牌面后再由玩家指定被转化的素材牌。
+				// 只有一个牌面时的「少点一次」由 dialog.direct 承担（见上），不在这里省。
+				filterCard(card, player2) {
+					return get.type2(card, player2) == "trick";
+				},
+				selectCard: 1,
+				position: "hej",
+				viewAs: { name, isCard: true },
+				popname: true,
+				check(card) {
+					return 6 - get.value(card);
+				},
+				async precontent(event, trigger, player2) {
+					player2.logSkill("qunyou_guoshi");
+				},
+			};
+		},
+		prompt(links) {
+			return "过实：将一张锦囊牌当作【" + get.translation(links[0][2]) + "】使用";
+		},
+	},
+	// ②「当你成为锦囊牌的目标时，使用者须重铸一张锦囊牌使之无法被响应，否则取消之」
+	group: ["qunyou_guoshi_target"],
+	subSkill: {
+		target: {
+			charlotte: true,
+			forced: true,
+			popup: false,
+			silent: true,
+			trigger: { target: "useCardToTargeted" },
+			filter(event, player) {
+				if (event.target !== player) return false;
+				// 只对「锦囊牌」生效
+				const card = event.card;
+				if (!card) return false;
+				const cards = event.cards && event.cards.length ? event.cards : [card];
+				const isTrick = cards.some((c) => get.type2(c) == "trick") || get.type2(card) == "trick";
+				if (!isTrick) return false;
+				// 使用者必须存活即可 —— **不排除「使用者就是自己」**：
+				// 自己使用锦囊牌指定自己为目标时同样要触发（自己须重铸一张其它锦囊牌，否则此牌对自己取消）。
+				const user = event.player;
+				if (!user || !user.isIn()) return false;
+				// 同一张牌只处理一次：useCardToTargeted 是逐目标派发的，多目标锦囊会对每个目标各来一遍，
+				// 但「重铸一张锦囊牌」与「整张牌不可被响应」都是牌级的，重复询问没有意义。
+				// 标记挂在 useCard 事件上（不是 useCardToTargeted），窗口之间共享。
+				const useEvent = event.getParent("useCard");
+				if (!useEvent || useEvent.name != "useCard") return false;
+				if (useEvent._qunyou_guoshi_done) return false;
+				return true;
+			},
+			async content(event, trigger, player) {
+				const user = trigger.player;
+				const useEvent = trigger.getParent("useCard");
+				if (!user?.isIn() || !useEvent || useEvent.name != "useCard") return;
+				if (useEvent._qunyou_guoshi_done) return;
+				useEvent._qunyou_guoshi_done = true;
+				// 「使用者须重铸一张锦囊牌」：候选 = 使用者手上/装备/判定区里的锦囊牌（不含正在使用的那张）
+				const pool = user.getCards("hej", (card) => get.type2(card, user) == "trick" && !(trigger.cards || []).includes(card));
+				let recast = false;
+				if (pool.length) {
+					// 「须」= 强制：有牌就必须选，取消了也按「未重铸」处理（走否则分支）
+					const result = await user
+						.chooseCard("过实：须重铸一张锦囊牌，否则此牌对" + get.translation(player) + "无效", "hej", true, (card) => pool.includes(card))
+						.set("ai", (card) => 6 - get.value(card))
+						.forResult();
+					if (result?.bool && result.cards?.length) {
+						await user.recast(result.cards);
+						recast = true;
+					}
+				}
+				if (recast) {
+					// 重铸成功 → 整张牌都无法被响应（用户定稿：不是只对"你"）。
+					// directHit.addArray(game.players) 让这张牌对所有目标都不可响应，
+					// 原生 qiaoli character/sp.js:26077 就是整体加的写法。
+					useEvent.directHit ??= [];
+					useEvent.directHit.addArray(game.players.concat(game.dead));
+					game.log(player, "的", "#g【过实】", "：", user, "重铸了锦囊牌，", trigger.card, "无法被响应");
+				} else {
+					// 未重铸 → 取消之（把这个目标从本次结算里摘掉）
+					if (!useEvent.excluded) useEvent.excluded = [];
+					useEvent.excluded.add(player);
+					game.log(player, "的", "#g【过实】", "：", user, "未重铸锦囊牌，", trigger.card, "对其被取消");
+				}
+			},
+		},
+	},
+	ai: {
+		order: 8,
+		result: { player: 1 },
+	},
+},
+
+// === 才器 ===
+// 描述：锁定技，若你的手牌数不小于3/2/1/0，你视为拥有“奇才”/“狂才”/“傲才”/“恃才”。
+// 实现：「视为拥有」= addAdditionalSkills 挂账、removeAdditionalSkills 按账回收（同 threed_shixing 失兴，
+//   原生 xinfu_qianchong / baobian / olanle / relinglong 同款），不复制那四个原生技能的实现。
+//   ⚠️ 两个引擎方法都返回 changeSkills **事件**（player.js:10908-10921 createEvent），必须 await，
+//      否则 additionalSkills 账目还没写回就往下判，have 恒为空 → 每回合整批重加且删不掉。
+//   四个技能都是原生已注册 id：reqicai（refresh.js:14951 奇才）/ rekuangcai（huicui.js:16405 狂才）/
+//      aocai（sp.js:41805 傲才）/ nzry_shicai（shenhua.js:2819 恃才）。
+qunyou_caiqi: {
+	audio: 2,
+	// 静默：这是「视为拥有」的状态同步，不是需要玩家感知的发动。
+	// silent 会自动带 popup:false（game/index.js:8307-8313），无 popup、无「发动了才器」日志。
+	silent: true,
+	forced: true,
+	locked: true,
+	init(player, skill) {
+		lib.qunyouCaiqiRefresh(player, skill);
+	},
+	onremove(player, skill) {
+		player.removeAdditionalSkill("qunyou_caiqi_additional");
+	},
+	// 需要重算的场景：
+	//   ① 自己的手牌数变了（摸/弃/获得/失去）→ player 系三个时机；
+	//   ② 其他角色的手牌数变了 → 会影响「众数」判定（傲才）；
+	//   ③ 角色死亡/离场 → "场上还有谁"变了。
+	// 时机照本扩倚阀 xiaobai_yifa_mark（xiaobai.js:17112-17130）。
+	// ⚠️ 为什么必须加 gameStart + phaseBegin 兜底（否则开局技能栏看不到奇才/狂才）：
+	//   ① init 时 _status.event 常为空，refresh 直接 early-return；
+	//   ② 初始发牌走 directgain，**不派发 gainAfter**（content.js:3239），所以开局那次发牌触发不到本技能；
+	//   ③ 发牌期间 gameDrawed 还是 false，gain/lose 的 trigger 被 gameEvent.js:425 直接 return 拦掉。
+	//   三者叠加 ⇒ 手牌数已定、却一次都没刷上。gameStart / 每回合 phaseBegin（此时手牌数一定已确定）兜底刷新。
+	// ⚠️ filter 只判「时机/资格」，真正的「要不要变」交给 refresh 内部：对比 want/have，无变化就 return，
+	//    不会重复加技能、不会写日志。即使装备进出、判定区变化等事件触发了 filter，refresh 也会空转返回。
+	trigger: {
+		player: ["gainAfter", "loseAfter", "discardAfter", "phaseBegin"],
+		global: ["gameStart", "gainAfter", "loseAfter", "loseAsyncAfter", "dieAfter"],
+	},
+	filter(event, player) {
+		return player.isIn();
+	},
+	async content(event, trigger, player) {
+		await lib.qunyouCaiqiRefresh(player, "qunyou_caiqi");
+	},
+	intro: {
+		content(storage, player) {
+			const list = lib.qunyouCaiqiGet(player);
+			if (!list.length) return "当前未视为拥有技能";
+			return `当前视为拥有${list.map((name) => "〖" + get.translation(name) + "〗").join("、")}`;
+		},
+	},
+	ai: {
+		threaten: 1,
+	},
+},
 }
+// 凌烈：每回合各限一次的条件判定与可用牌面列表
+const qunyouLinglieCan = (player, num) => {
+	if (!player) return false;
+	const hc = player.countCards("h");
+	const hp = player.hp;
+	const match = num === 4 ? hc >= 4 || hp >= 4 : hc === num || hp === num;
+	if (!match) return false;
+	return !((player.getStat("skill")?.[`qunyou_linglie_${num}`] || 0) > 0);
+};
+const qunyouLinglieList = (event, player) => {
+	if (!event || !player || typeof event.filterCard !== "function") return [];
+	const isRespond = event.name === "chooseToRespond";
+	const entries = [
+		[0, "tao"],
+		[1, "sha"],
+		[2, "shan"],
+		[3, "wuxie"],
+		[4, "juedou"],
+	];
+	const list = [];
+	for (const [num, name] of entries) {
+		if (!qunyouLinglieCan(player, num)) continue;
+		if (isRespond && num !== 1 && num !== 2) continue;
+		if (num === 3) {
+			if (event.type !== "wuxie" || player.countCards("h") <= 0) continue;
+		} else {
+			if (event.type === "wuxie") continue;
+		}
+		if (event.filterCard(get.autoViewAs({ name, isCard: true }, []), player, event)) {
+			list.push([get.type(name), "", name]);
+		}
+	}
+	return list;
+};
 // 龙威的「响应标签」判定（供 precontent.js 注册的全局技能 qunyou_longwei_tag 使用）：
 // 附近是否存在「可用的龙威持有者」。有 → 让引擎认为该角色「有【杀】/【闪】」。
 // 否则 skip_shan（"无闪自动取消"）等预检会让没杀/闪的角色**根本不弹响应窗口**，龙威拦不到。
@@ -17832,3 +18635,104 @@ lib.xuandie_jiji_refreshMark = xuandie_jiji_refreshMark;
 lib.xuandie_junce_getSides = xuandie_junce_getSides;
 lib.xuandie_xiangfu_diffAfter = xuandie_xiangfu_diffAfter;
 lib.xuandie_xiangfu_category = xuandie_xiangfu_category;
+lib.qunyouLinglieCan = qunyouLinglieCan;
+lib.qunyouLinglieList = qunyouLinglieList;
+const qunyouShumouLastDiscards = () => {
+	const gh = _status.globalHistory || [];
+	for (let g = gh.length - 1; g >= 0; g--) {
+		const moves = gh[g]?.cardMove || [];
+		for (let i = moves.length - 1; i >= 0; i--) {
+			const evt = moves[i];
+			if (evt.name !== "cardsDiscard" && (evt.name !== "lose" || evt.position !== ui.discardPile)) continue;
+			const moved = (Array.isArray(evt.cards2) ? evt.cards2 : evt.cards) || [];
+			const inDiscard = moved.filter((c) => c && get.position(c, true) === "d");
+			if (inDiscard.length) return inDiscard;
+		}
+	}
+	return [];
+};
+lib.qunyouShumouLastDiscards = qunyouShumouLastDiscards;
+
+// ===== 过实 / 才器 的模块级辅助 =====
+// 技能回调经 StepCompiler 重编译后拿不到模块作用域（R26），一律挂 lib 调用。
+
+// 「智囊」牌名：读 lib.config.zhinang_tricks（get/index.js:841 的 get.zhinangs）。
+// 不写死三张：实测配置是 ["guohe","wuxie","wuzhong","dongzhuxianji"]，写死会漏【洞烛先机】。
+lib.qunyouGuoshiNames = function () {
+	const list = get.zhinangs?.() || [];
+	return list.filter((name) => typeof name === "string" && lib.inpile.includes(name));
+};
+
+// 过实的转化素材：手牌/装备区/判定区里的锦囊牌
+lib.qunyouGuoshiMaterials = function (player) {
+	if (!player || typeof player.getCards !== "function") return [];
+	return player.getCards("hej", (card) => get.type2(card, player) == "trick");
+};
+
+// 才器：按「手牌数的数论性质（取反表述）」给出「视为拥有」的四个技能（纯函数：filter/content/intro 共用同一口径）。
+// 四档**各自独立判定、累加**（用户定稿）：满足几条就给几个技能。
+//   手牌数为非偶数（奇数）→ 奇才 reqicai
+//   手牌数为非合数        → 狂才 rekuangcai   （0、1、质数都算非合数）
+//   手牌数为非众数        → 傲才 aocai        （「众数」定义：场上至少有一名其他角色的手牌数与你的相同；非众数 = 没有）
+//   手牌数为非质数        → 恃才 nzry_shicai  （0、1、合数都算非质数）
+// 例：手牌 3 张 ⇒ 奇数(非偶数)+质数(非合数) ⇒ 奇才+狂才（3 是质数，故非质数不成立 → 无恃才）；
+//     手牌 4 张 ⇒ 合数 ⇒ 非质数(恃才) 成立、非合数不成立；4 是偶数 ⇒ 非偶数不成立。
+lib.qunyouCaiqiGet = function (player) {
+	if (!player) return [];
+	const num = player.countCards("h");
+	const result = [];
+	if (num % 2 !== 0) result.push("reqicai"); // 非偶数
+	if (!lib.qunyouCaiqiIsComposite(num)) result.push("rekuangcai"); // 非合数
+	if (!lib.qunyouCaiqiIsMode(player, num)) result.push("aocai"); // 非众数
+	if (!lib.qunyouCaiqiIsPrime(num)) result.push("nzry_shicai"); // 非质数
+	return result;
+};
+
+// 质数判定：1 和 0 不算质数（数论惯例）。2 是质数。
+lib.qunyouCaiqiIsPrime = function (num) {
+	if (typeof num != "number" || num < 2) return false;
+	if (num == 2) return true;
+	if (num % 2 === 0) return false;
+	for (let i = 3; i * i <= num; i += 2) {
+		if (num % i === 0) return false;
+	}
+	return true;
+};
+
+// 合数判定：大于 1 且不是质数（4、6、8、9…；0 和 1 既非质数也非合数）。
+lib.qunyouCaiqiIsComposite = function (num) {
+	return typeof num == "number" && num > 1 && !lib.qunyouCaiqiIsPrime(num);
+};
+
+// 众数判定（用户定义）：场上至少有一名**其他**角色的手牌数与 player 相同。
+lib.qunyouCaiqiIsMode = function (player, num) {
+	if (!player) return false;
+	return game.hasPlayer((current) => current != player && current.isIn() && current.countCards("h") === num);
+};
+
+// 才器：把「视为拥有」同步进技能栏 —— 与账目整对比，补漏的、删多余的。
+// ⚠️ addAdditionalSkills / removeAdditionalSkills 返回 changeSkills 事件，必须 await。
+// ⚠️ 移除必须用**单数版 removeAdditionalSkill(key, 单个技能名)** 逐个删：
+//    复数版 removeAdditionalSkills(key, 数组) 的语义是「把 key 账目下**所有**可移除技能清空」
+//    （player.js:11090-11115 getRemovableAdditionalSkills 的 target 为数组时忽略数组内容、返回全部），
+//    会把手牌数仍需要的技能一起删掉——表现为「获得奇才狂才后，又失去全部4个技能」。
+lib.qunyouCaiqiRefresh = async function (player, skill) {
+	if (!player || !skill) return;
+	if (!player.hasSkill(skill, null, null, false)) return;
+	if (!_status.event) return;
+	const key = "qunyou_caiqi_additional";
+	const want = lib.qunyouCaiqiGet(player);
+	const own = player.additionalSkills?.[key];
+	const have = Array.isArray(own) ? own.slice() : own ? [own] : [];
+	const add = want.filter((name) => !have.includes(name));
+	const remove = have.filter((name) => !want.includes(name));
+	if (!add.length && !remove.length) return;
+	// 先加后删：新增的技能要保留，只精确删掉「不再需要」的那些
+	if (add.length) await player.addAdditionalSkills(key, add, true);
+	for (const name of remove) {
+		// 逐个精确移除（单数版 second 参数传 string，player.js:11105-11108 才只删这一个）
+		if (player.additionalSkills?.[key]?.includes?.(name)) {
+			player.removeAdditionalSkill(key, name);
+		}
+	}
+};

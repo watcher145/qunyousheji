@@ -3031,15 +3031,19 @@ xingyu_xiongzhi: {
 		// 游戏开始时一次性建立（phaseBeforeStart 每回合都会派发，无门禁会每回合重复 hp=0 并刷日志）
 		return !player.storage.xingyu_xiongzhi_used;
 	},
-	// 同阵营判定（含仁望：内奸视为忠臣）
+	// 同阵营判定
+	// ⚠️ 原来这里是「me.side == 0 && cur.identity == "nei" ⇒ true」的硬编码，导致无论是否拥有〖仁望〗，
+	//    内奸都被当成同阵营（仁望变成空 mark）。改为只认「该角色身份牌确实被仁望改成了忠臣」。
+	//    身份局 side 为 undefined，都走 group 分支；国战等有 side 的模式才用 side。
 	isAlly(me, cur) {
 		if (cur == me || !cur.isIn()) return false;
 		if (me.side != null && me.side != undefined) {
 			if (cur.side == me.side) return true;
-			if (me.side == 0 && cur.identity == "nei") return true;
 			return false;
 		}
-		return cur.group == me.group;
+		if (cur.group == me.group) return true;
+		// 仁望：身份牌被改为「忠臣」的角色（含原内奸）与你同阵营
+		return !!cur.storage.xingyu_renwang_zhong;
 	},
 	async content(event, trigger, player) {
 		player.storage.xingyu_xiongzhi_used = true;
@@ -3069,12 +3073,133 @@ xingyu_xiongzhi_guard: {
 		game.log(player, "的同阵营角色尚存，不会死亡");
 	},
 },
+// === 仁望（主公技）===
+// 描述：主公技，每轮开始时，「内奸」身份牌改为「忠臣」。若没有角色的身份牌因此改变，
+//   你可以令一名同阵营角色本轮回复体力时回复量翻倍、造成伤害时伤害值翻倍。
+// 实现要点：
+//   ① 「身份牌改为忠臣」= 直接写 player.identity 并刷新显示。原生先例：
+//      diy.js:6709-6720 nscuanquan（game.broadcastAll 里改 identity：存原值、写新值、
+//      showIdentity()、update()），改完身份会真实参与胜负结算（mode/identity.js:925-949 按 identity 判胜）。
+//      这里额外把原身份记进 storage，便于 onremove / 展示时还原或说明。
+//   ② 「若没有角色的身份牌因此改变」= 本轮没有任何内奸被改；此时才走「可以」分支。
+//   ③ 「本轮回复量翻倍、伤害值翻倍」按 event 改 num 实现（原生同款大量使用）：
+//      回复 → recoverBegin 里 trigger.num *= 2；造成伤害 → damageBegin2 里 trigger.num *= 2
+//      （key.js:7458、tw.js:25858、yijiang.js:941 均为 trigger.num *= 2）。
+//   ④ 「令一名同阵营角色」= 选择目标，随后给该角色挂一个带 mark 的临时载体技能，
+//      载体自己监听 recoverBegin / damageBegin2，到期（本轮结束）自动移除并撤 mark。
 xingyu_renwang: {
 	audio: 2,
 	zhuSkill: true,
+	trigger: { global: "roundStart" },
+	filter(event, player) {
+		// 有内奸身份牌可改 → 必须发动；没有 → 才走「可以」分支（content 内的 chooseTarget 承担取消路径）。
+		// zhuSkill 已由引擎过滤掉非主公（player.js:2715/3500/3897）。
+		if (game.players.concat(game.dead).some((cur) => cur.identity == "nei")) return true;
+		return game.hasPlayer((cur) => cur.isIn() && lib.skill.xingyu_xiongzhi.isAlly(player, cur));
+	},
+	async content(event, trigger, player) {
+		// ① 把所有「内奸」的身份牌改为「忠臣」
+		// 先本地判定有哪些要改（broadcastAll 没有返回值，不能靠它收集，见 game/index.js:1724-1735）。
+		const toChange = game.players.concat(game.dead).filter((cur) => cur.identity == "nei");
+		game.broadcastAll(() => {
+			for (const cur of game.players.concat(game.dead)) {
+				if (cur.identity != "nei") continue;
+				// 记下原身份，便于展示与还原
+				cur.storage.xingyu_renwang_oldidentity = "nei";
+				cur.storage.xingyu_renwang_zhong = true;
+				cur.identity = "zhong";
+				if (typeof cur.showIdentity == "function") cur.showIdentity();
+				if (typeof cur.update == "function") cur.update();
+			}
+		});
+		player.markSkill("xingyu_renwang", true);
+		if (toChange.length) {
+			player.logSkill("xingyu_renwang", toChange);
+			game.log(toChange, "的身份牌被", player, "的", "#g【仁望】", "改为了「忠臣」");
+			return;
+		}
+		// ② 没有角色因仁望改变身份：可以令一名同阵营角色本轮伤害/回复翻倍
+		const targets = game.filterPlayer((cur) => cur.isIn() && lib.skill.xingyu_xiongzhi.isAlly(player, cur));
+		if (!targets.length) return;
+		const result = await player
+			.chooseTarget(
+				get.prompt("xingyu_renwang"),
+				"令一名同阵营角色本轮回复体力时回复量翻倍、造成伤害时伤害值翻倍",
+				true,
+				// chooseTarget 的 filterTarget(card, player, target) 第 3 参才是目标
+				(card, player2, target2) => target2.isIn() && lib.skill.xingyu_xiongzhi.isAlly(player2, target2)
+			)
+			.set("ai", (target2) => {
+				// chooseTarget 的 AI 参数是目标玩家（不是 button）
+				const player2 = get.player();
+				return get.attitude(player2, target2) * 2 + (target2 == player2 ? 5 : 0);
+			})
+			.forResult();
+		if (!result?.bool || !result.targets?.length) return;
+		const target = result.targets[0];
+		player.logSkill("xingyu_renwang", target);
+		// mark 由载体自身的 mark: true 自动挂载，这里不再重复 markSkill
+		target.addTempSkill("xingyu_renwang_buff", { global: "roundStart" });
+		game.log(target, "本轮回复体力时回复量翻倍、造成伤害时伤害值翻倍");
+	},
+	// 获得仁望时自动挂 mark（mark: true 由 addSkill 里的 info.mark 分支创建，
+	// 且 init 早于 mark，无需在 init 里再 markSkill）
 	mark: true,
 	marktext: "望",
-	intro: { name: "仁望", content: "「内奸」身份牌视为「忠臣」" },
+	intro: {
+		name: "仁望",
+		content(storage, player) {
+			const nei = game.players.concat(game.dead).filter((cur) => cur.storage?.xingyu_renwang_zhong);
+			if (!nei.length) return "还没有角色的身份牌被改为「忠臣」。";
+			return `${get.translation(nei)}的身份牌已被改为「忠臣」。`;
+		},
+	},
+},
+
+// 仁望的加倍载体：由仁望施加给「同阵营角色」，本轮有效（roundStart 到期）
+// 注意：载体不进仁望的 group（会被主技能的 disableSkill / 失效逻辑牵连），由 addTempSkill 独立挂载。
+xingyu_renwang_buff: {
+	charlotte: true,
+	mark: true,
+	marktext: "望",
+	intro: {
+		name: "仁望",
+		content: "本轮你回复体力时回复量翻倍、造成伤害时伤害值翻倍。",
+	},
+	// 造成伤害：伤害值翻倍
+	// 用 source 而不是 player：damageBegin2 的 event.player 是**受伤者**，
+	// 描述要求的是「该角色造成的伤害翻倍」，故挂在 source 侧（event.source === 持有者）。
+	trigger: {
+		source: "damageBegin2",
+	},
+	filter(event, player) {
+		return event.num > 0;
+	},
+	async content(event, trigger, player) {
+		trigger.num *= 2;
+	},
+	// 回复量翻倍走独立时机，拆成子技能由 group 挂载；
+	// 载体本身由仁望 addTempSkill 独立挂到目标身上，不进仁望的 group。
+	group: ["xingyu_renwang_buff_recover"],
+	// mark 由 mark: true 在 addSkill 里自动创建，无需 init 里重复 markSkill；
+	// 到期 removeSkill 时引擎会自动 unmarkSkill。
+	onremove(player, skill) {
+		player.unmarkSkill(skill);
+	},
+},
+
+xingyu_renwang_buff_recover: {
+	charlotte: true,
+	forced: true,
+	silent: true,
+	popup: false,
+	trigger: { player: "recoverBegin" },
+	filter(event, player) {
+		return event.num > 0;
+	},
+	async content(event, trigger, player) {
+		trigger.num *= 2;
+	},
 },
 xingyu_qingshi: {
 	audio: 2,

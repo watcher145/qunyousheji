@@ -33,16 +33,15 @@ yachai_anchao: {
 				const jiao = target.getExpansions("yachai_qianjiao");
 				if (!jiao.length) return;
 				if (player !== target) {
-					const choice = await target.chooseControl("令其使用或获得一张礁", "取消")
-						.set("prompt", "暗潮：是否令" + get.translation(player) + "观看你的礁？")
+					const choice = await target.chooseBool("暗潮：是否令" + get.translation(player) + "观看你的礁？")
+						.set("prompt2", "若如此做，其使用或获得一张礁")
 						.set("ai", () => {
-							if (get.attitude(target, player) > 0) return "令其使用或获得一张礁";
+							if (get.attitude(target, player) > 0) return true;
 							const jiao = target.getExpansions("yachai_qianjiao");
-							if (jiao.length && jiao.every(c => !player.hasUseTarget(c, true, false))) return "令其使用或获得一张礁";
-							return "取消";
+							return jiao.length > 0 && jiao.every(c => !player.hasUseTarget(c, true, false));
 						})
 						.forResult();
-					if (choice.control === "取消") return;
+					if (!choice?.bool) return;
 				}
 
 				const pick = await player.chooseButton(["暗潮：选择一张礁", jiao])
@@ -1028,7 +1027,12 @@ yachai_jinshi: {
 			if (!r.bool) return;
 			target = r.targets[0];
 		}
-		const result = await player.gainPlayerCard(target, "e", true).set("ai", (card) => get.value(card)).forResult();
+		// ⚠️ gainPlayerCard 的 ai 由 ai.basic.chooseButton(event.ai) 消费（content.js:8365），
+		//    回调参数是 **button 对象**，取牌必须 button.link
+		const result = await player
+			.gainPlayerCard(target, "e", true)
+			.set("ai", (button) => get.value(button.link))
+			.forResult();
 		if (result?.bool && result.cards?.length) {
 			const card = result.cards[0];
 			if (player.getCards("h").includes(card) && get.type(card) === "equip") {

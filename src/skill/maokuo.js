@@ -1327,6 +1327,12 @@ maokuo_raolue: {
 						event.result.cancel = true;
 						return;
 					}
+					// ★ 关键：一旦真的「展示了同名牌」，就立刻消费本回合唯一一次（usable:1）。
+					//   否则若后续无男性响应走 cancel 重开（event.goto(0)），次数还没消费，AI 会重新选技能、
+					//   重新展示，形成「反复展示闪」死循环（人类同理可无限重选）。规则上「发起展示即算一次」。
+					//   标记 addSkillCount:false，避免成功 useCard 时引擎再 +1（content.js:9187）。
+					event.result._apply_args = { addSkillCount: false };
+					player.getStat("skill")["maokuo_raolue"] = (player.getStat("skill")["maokuo_raolue"] || 0) + 1;
 					player.logSkill("maokuo_raolue");
 					await player.showCards(self.cards, `${get.translation(player)}发动了【娆掠】`);
 					// ② 依次询问其他男性角色；第一个展示同名牌者即响应成功，视为你使用或打出
@@ -1368,7 +1374,17 @@ maokuo_raolue: {
 			if (get.skillCount("maokuo_raolue", player) >= 1) return false;
 			const name = tag == "respondSha" ? "sha" : "shan";
 			if (!player.countCards("h", (card) => get.name(card) == name)) return false;
-			return game.hasPlayer((cur) => cur != player && cur.isIn() && cur.sex == "male" && cur.countCards("h", (card) => get.name(card) == name));
+			// ⚠️ AI 预判：必须存在「手里有同名牌、且 AI 判断愿意响应」的男性角色，否则发起后必然无人响应、
+			//    走 cancel 重开，而 cancel 会 goto(0) 让 AI 重新评估又选一次（次数还没消费），形成「反复展示闪」死循环。
+			//    人类不受此影响（人类可以自己取消重选），这里只是收窄 AI 的发动门槛。
+			return game.hasPlayer(
+				(cur) =>
+					cur != player &&
+					cur.isIn() &&
+					cur.sex == "male" &&
+					cur.countCards("h", (card) => get.name(card) == name) &&
+					get.attitude(cur, player) > 0
+			);
 		},
 		result: {
 			player: 1,
@@ -3617,7 +3633,9 @@ maokuo_jieji: {
 	},
 	async cost(event, trigger, player) {
 		const user = trigger.player;
-		const res = await player.chooseBool(`戒急：是否令${user == player ? "你" : get.translation(user)}摸与其本回合使用牌数等量的牌？`)
+		// 与 content 同口径（含本张：历史排除本张再补 1），把具体张数写进询问
+		const count = user.getHistory("useCard", evt => evt !== trigger).length + 1;
+		const res = await player.chooseBool(`戒急：是否令${user == player ? "你" : get.translation(user)}摸${count}张牌？（与其本回合使用牌数等量）`)
 			.set("ai", () => get.attitude(player, user) > 0)
 			.forResult();
 		event.result = { bool: !!res?.bool, cost_data: { user: user } };
@@ -3846,8 +3864,9 @@ maokuo_jieyin: {
 		const opts = lib.skill.maokuo_jieyin.values.filter(v => !used.includes(v)).map(v => String(v));
 		opts.push("cancel2");
 		const hand = player.countCards("h");
+		const phaseName = get.translation(trigger.name); // 宿主=阶段子事件（phaseZhunbei/phaseUse/…），译名=准备阶段/出牌阶段…
 		const res = await player.chooseControl(opts)
-			.set("prompt", "阶音：将手牌摸或弃置至多少张？（此阶段结束时若手牌数不为该值，【阶音】失效直到回合结束）")
+			.set("prompt", `阶音：${phaseName}开始，是否将手牌（当前${hand}张）摸或弃置至所选值？此阶段结束时若手牌数不为该值，【阶音】失效直到回合结束`)
 			.set("ai", () => {
 				// 取与当前手牌数差值最小的目标值（少动牌）
 				const avail = lib.skill.maokuo_jieyin.values.filter(v => !used.includes(v));
@@ -4815,6 +4834,11 @@ maokuo_qishi: {
 		order: 7,
 		result: {
 			player(player, target) {
+				// ⚠️ 本技能是「无声明目标的主动技」（enable:phaseUse，目标在 content 里 chooseTarget 现选），
+				// 因此 AI 评估（Get.effect_use ← Basic.chooseTarget）调用本回调时 target 常为 undefined，
+				// 直接读 target.countCards 会崩（Cannot read properties of undefined）。
+				// 真正的选目标偏好在 content 的 chooseTarget.ai 里给出，这里只做兜底：没 target 就返回 0。
+				if (!target || typeof target.countCards !== "function") return 0;
 				// 让手牌多的敌人交牌/换牌
 				return target.countCards("h") > player.countCards("h") ? 1 : 0;
 			},
