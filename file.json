@@ -1,0 +1,2681 @@
+{
+	"lastEditTime": "2026/12/13 22:33:23",
+	"files": [
+		{
+			"path": ".gitignore",
+			"size": 5272
+		},
+		{
+			"path": "README.md",
+			"size": 20530
+		},
+		{
+			"path": "audio/die/README.txt",
+			"size": 59
+		},
+		{
+			"path": "extension.js",
+			"size": 2740
+		},
+		{
+			"path": "image/card/README.txt",
+			"size": 65
+		},
+		{
+			"path": "image/card/group_han.png",
+			"size": 51028
+		},
+		{
+			"path": "image/character/README.txt",
+			"size": 84
+		},
+		{
+			"path": "image/character/chashui_beigongboyu.jpg",
+			"size": 207019
+		},
+		{
+			"path": "image/character/chashui_bianfuren.jpg",
+			"size": 67597
+		},
+		{
+			"path": "image/character/chashui_bocai.jpg",
+			"size": 258400
+		},
+		{
+			"path": "image/character/chashui_budugen.jpg",
+			"size": 35871
+		},
+		{
+			"path": "image/character/chashui_caohong.jpg",
+			"size": 207732
+		},
+		{
+			"path": "image/character/chashui_chengpu.jpg",
+			"size": 204876
+		},
+		{
+			"path": "image/character/chashui_chenqi.jpg",
+			"size": 222279
+		},
+		{
+			"path": "image/character/chashui_chenshou.jpg",
+			"size": 85047
+		},
+		{
+			"path": "image/character/chashui_dengyang.jpg",
+			"size": 212601
+		},
+		{
+			"path": "image/character/chashui_dengzhan.jpg",
+			"size": 46628
+		},
+		{
+			"path": "image/character/chashui_dianman.jpg",
+			"size": 233990
+		},
+		{
+			"path": "image/character/chashui_dinggu.jpg",
+			"size": 199504
+		},
+		{
+			"path": "image/character/chashui_duji.jpg",
+			"size": 219044
+		},
+		{
+			"path": "image/character/chashui_fancan.jpg",
+			"size": 40992
+		},
+		{
+			"path": "image/character/chashui_ganfuren.jpg",
+			"size": 139707
+		},
+		{
+			"path": "image/character/chashui_guanning.jpg",
+			"size": 132022
+		},
+		{
+			"path": "image/character/chashui_heding.jpg",
+			"size": 156708
+		},
+		{
+			"path": "image/character/chashui_hezeng.jpg",
+			"size": 170279
+		},
+		{
+			"path": "image/character/chashui_huanjie.jpg",
+			"size": 235083
+		},
+		{
+			"path": "image/character/chashui_huanshujun.jpg",
+			"size": 39364
+		},
+		{
+			"path": "image/character/chashui_huojun.jpg",
+			"size": 129235
+		},
+		{
+			"path": "image/character/chashui_jihuo.jpg",
+			"size": 171963
+		},
+		{
+			"path": "image/character/chashui_kangsenghui.jpg",
+			"size": 243896
+		},
+		{
+			"path": "image/character/chashui_lifuren.jpg",
+			"size": 43273
+		},
+		{
+			"path": "image/character/chashui_lingju.jpg",
+			"size": 86761
+		},
+		{
+			"path": "image/character/chashui_liuezhi.jpg",
+			"size": 58449
+		},
+		{
+			"path": "image/character/chashui_liulanzhi.jpg",
+			"size": 33237
+		},
+		{
+			"path": "image/character/chashui_liuyans.jpg",
+			"size": 59045
+		},
+		{
+			"path": "image/character/chashui_liyis.jpg",
+			"size": 229881
+		},
+		{
+			"path": "image/character/chashui_majun.jpg",
+			"size": 197169
+		},
+		{
+			"path": "image/character/chashui_mengguan.jpg",
+			"size": 62596
+		},
+		{
+			"path": "image/character/chashui_mohuba.jpg",
+			"size": 226296
+		},
+		{
+			"path": "image/character/chashui_qiwannian.jpg",
+			"size": 69370
+		},
+		{
+			"path": "image/character/chashui_shibao.jpg",
+			"size": 109723
+		},
+		{
+			"path": "image/character/chashui_simafu.jpg",
+			"size": 148667
+		},
+		{
+			"path": "image/character/chashui_sunhanhua.jpg",
+			"size": 60841
+		},
+		{
+			"path": "image/character/chashui_sunxiu.jpg",
+			"size": 73239
+		},
+		{
+			"path": "image/character/chashui_tuobashamohan.jpg",
+			"size": 203075
+		},
+		{
+			"path": "image/character/chashui_wangbiaofangji.jpg",
+			"size": 177075
+		},
+		{
+			"path": "image/character/chashui_wangchong.jpg",
+			"size": 251657
+		},
+		{
+			"path": "image/character/chashui_wangjun.jpg",
+			"size": 115644
+		},
+		{
+			"path": "image/character/chashui_wangping.jpg",
+			"size": 271736
+		},
+		{
+			"path": "image/character/chashui_wangxiang.jpg",
+			"size": 123111
+		},
+		{
+			"path": "image/character/chashui_weihuacun.jpg",
+			"size": 248323
+		},
+		{
+			"path": "image/character/chashui_weiyao.jpg",
+			"size": 185851
+		},
+		{
+			"path": "image/character/chashui_weizhen.jpg",
+			"size": 233773
+		},
+		{
+			"path": "image/character/chashui_wugang.jpg",
+			"size": 54956
+		},
+		{
+			"path": "image/character/chashui_xiahouba.jpg",
+			"size": 176380
+		},
+		{
+			"path": "image/character/chashui_xunxu.jpg",
+			"size": 57854
+		},
+		{
+			"path": "image/character/chashui_yinguan.jpg",
+			"size": 193249
+		},
+		{
+			"path": "image/character/chashui_yingyang.jpg",
+			"size": 195217
+		},
+		{
+			"path": "image/character/chashui_yuanwei.jpg",
+			"size": 198930
+		},
+		{
+			"path": "image/character/chashui_zhanghua.jpg",
+			"size": 69578
+		},
+		{
+			"path": "image/character/chashui_zhangrangzhaozhong.jpg",
+			"size": 250102
+		},
+		{
+			"path": "image/character/chashui_zhangwen.jpg",
+			"size": 234210
+		},
+		{
+			"path": "image/character/chashui_zhangxiu.jpg",
+			"size": 199527
+		},
+		{
+			"path": "image/character/chashui_zhangyis.jpg",
+			"size": 46712
+		},
+		{
+			"path": "image/character/chashui_zhengtai.jpg",
+			"size": 211106
+		},
+		{
+			"path": "image/character/chashui_zhengxuan.jpg",
+			"size": 170495
+		},
+		{
+			"path": "image/character/chashui_zhonglimu.jpg",
+			"size": 87700
+		},
+		{
+			"path": "image/character/chashui_zhoutai.jpg",
+			"size": 66214
+		},
+		{
+			"path": "image/character/chashui_zhujianping.jpg",
+			"size": 137329
+		},
+		{
+			"path": "image/character/chashui_zulang.jpg",
+			"size": 53350
+		},
+		{
+			"path": "image/character/chashui_zuosi.jpg",
+			"size": 210959
+		},
+		{
+			"path": "image/character/maokuo_caobuxing.jpg",
+			"size": 76401
+		},
+		{
+			"path": "image/character/maokuo_caogun.jpg",
+			"size": 33185
+		},
+		{
+			"path": "image/character/maokuo_guohuai.jpg",
+			"size": 83089
+		},
+		{
+			"path": "image/character/maokuo_haopu.jpg",
+			"size": 85169
+		},
+		{
+			"path": "image/character/maokuo_heyan.jpg",
+			"size": 32065
+		},
+		{
+			"path": "image/character/maokuo_huangchong.jpg",
+			"size": 36823
+		},
+		{
+			"path": "image/character/maokuo_jiangshu.jpg",
+			"size": 85358
+		},
+		{
+			"path": "image/character/maokuo_jiangwei.jpg",
+			"size": 75503
+		},
+		{
+			"path": "image/character/maokuo_jikang.jpg",
+			"size": 73796
+		},
+		{
+			"path": "image/character/maokuo_lichunxiang.jpg",
+			"size": 32353
+		},
+		{
+			"path": "image/character/maokuo_liuling.jpg",
+			"size": 31512
+		},
+		{
+			"path": "image/character/maokuo_lukang.jpg",
+			"size": 73515
+		},
+		{
+			"path": "image/character/maokuo_nuqi_jiangwei.jpg",
+			"size": 80499
+		},
+		{
+			"path": "image/character/maokuo_pengyang.jpg",
+			"size": 55583
+		},
+		{
+			"path": "image/character/maokuo_qinlang.jpg",
+			"size": 77693
+		},
+		{
+			"path": "image/character/maokuo_qinyilu.jpg",
+			"size": 68800
+		},
+		{
+			"path": "image/character/maokuo_ruanji.jpg",
+			"size": 70337
+		},
+		{
+			"path": "image/character/maokuo_ruanxian.jpg",
+			"size": 79306
+		},
+		{
+			"path": "image/character/maokuo_shantao.jpg",
+			"size": 70685
+		},
+		{
+			"path": "image/character/maokuo_sunhuan.jpg",
+			"size": 80518
+		},
+		{
+			"path": "image/character/maokuo_wangfan.jpg",
+			"size": 28906
+		},
+		{
+			"path": "image/character/maokuo_wangrong.jpg",
+			"size": 86001
+		},
+		{
+			"path": "image/character/maokuo_wangwang.jpg",
+			"size": 90564
+		},
+		{
+			"path": "image/character/maokuo_weihuacun.jpg",
+			"size": 73632
+		},
+		{
+			"path": "image/character/maokuo_weiwen_zhugezhi.jpg",
+			"size": 54178
+		},
+		{
+			"path": "image/character/maokuo_xiahouhui.jpg",
+			"size": 25683
+		},
+		{
+			"path": "image/character/maokuo_xiangxiu.jpg",
+			"size": 70318
+		},
+		{
+			"path": "image/character/maokuo_yangxi.jpg",
+			"size": 30462
+		},
+		{
+			"path": "image/character/maokuo_zanghong.jpg",
+			"size": 44147
+		},
+		{
+			"path": "image/character/maokuo_zerong.jpg",
+			"size": 26363
+		},
+		{
+			"path": "image/character/maokuo_zhangte.jpg",
+			"size": 68242
+		},
+		{
+			"path": "image/character/maokuo_zhaoji.jpg",
+			"size": 104252
+		},
+		{
+			"path": "image/character/maokuo_zhaozhi.jpg",
+			"size": 76270
+		},
+		{
+			"path": "image/character/maokuo_zhaozhi_1.jpg",
+			"size": 77340
+		},
+		{
+			"path": "image/character/qiufeng_hushi.jpg",
+			"size": 1023666
+		},
+		{
+			"path": "image/character/qiufeng_xiahouhui.jpg",
+			"size": 218170
+		},
+		{
+			"path": "image/character/qiufeng_zhangqiying.jpg",
+			"size": 42786
+		},
+		{
+			"path": "image/character/qunyou_caocao.jpg",
+			"size": 181200
+		},
+		{
+			"path": "image/character/qunyou_caoshuang.jpg",
+			"size": 165835
+		},
+		{
+			"path": "image/character/qunyou_caoxiancaohua.jpg",
+			"size": 1698763
+		},
+		{
+			"path": "image/character/qunyou_chen_zhaoyun.jpg",
+			"size": 183051
+		},
+		{
+			"path": "image/character/qunyou_chendao.jpg",
+			"size": 144602
+		},
+		{
+			"path": "image/character/qunyou_clan_diaochan.jpg",
+			"size": 67974
+		},
+		{
+			"path": "image/character/qunyou_clan_diaochan2.jpg",
+			"size": 145127
+		},
+		{
+			"path": "image/character/qunyou_clan_jiangwei.jpg",
+			"size": 49988
+		},
+		{
+			"path": "image/character/qunyou_clan_wangjun.jpg",
+			"size": 272136
+		},
+		{
+			"path": "image/character/qunyou_clan_xunzhuan.jpg",
+			"size": 258095
+		},
+		{
+			"path": "image/character/qunyou_clan_yangjun.jpg",
+			"size": 316979
+		},
+		{
+			"path": "image/character/qunyou_clan_yuankui.jpg",
+			"size": 28660
+		},
+		{
+			"path": "image/character/qunyou_clan_yuanshao.jpg",
+			"size": 165314
+		},
+		{
+			"path": "image/character/qunyou_clan_yuanshu.jpg",
+			"size": 14927
+		},
+		{
+			"path": "image/character/qunyou_clan_yuantanshang.jpg",
+			"size": 1525940
+		},
+		{
+			"path": "image/character/qunyou_dengai.jpg",
+			"size": 253818
+		},
+		{
+			"path": "image/character/qunyou_dongzhuo.jpg",
+			"size": 59489
+		},
+		{
+			"path": "image/character/qunyou_feiyi.jpg",
+			"size": 364779
+		},
+		{
+			"path": "image/character/qunyou_guanyu.jpg",
+			"size": 17340
+		},
+		{
+			"path": "image/character/qunyou_guojia.jpg",
+			"size": 94537
+		},
+		{
+			"path": "image/character/qunyou_guotu.jpg",
+			"size": 51528
+		},
+		{
+			"path": "image/character/qunyou_hanshiwuhu.jpg",
+			"size": 14566273
+		},
+		{
+			"path": "image/character/qunyou_jiananfeng.jpg",
+			"size": 104897
+		},
+		{
+			"path": "image/character/qunyou_jiangwei.jpg",
+			"size": 735406
+		},
+		{
+			"path": "image/character/qunyou_liuchen.jpg",
+			"size": 267818
+		},
+		{
+			"path": "image/character/qunyou_liukun.jpg",
+			"size": 228322
+		},
+		{
+			"path": "image/character/qunyou_luxun.jpg",
+			"size": 19668
+		},
+		{
+			"path": "image/character/qunyou_lvlingqi.jpg",
+			"size": 5358839
+		},
+		{
+			"path": "image/character/qunyou_masu.jpg",
+			"size": 26404
+		},
+		{
+			"path": "image/character/qunyou_meng_liufeng.jpg",
+			"size": 249112
+		},
+		{
+			"path": "image/character/qunyou_mo_jiangwei.jpg",
+			"size": 51764
+		},
+		{
+			"path": "image/character/qunyou_panjun.jpg",
+			"size": 3362620
+		},
+		{
+			"path": "image/character/qunyou_re_zhaoyun.jpg",
+			"size": 250999
+		},
+		{
+			"path": "image/character/qunyou_sb_guohuai.jpg",
+			"size": 148086
+		},
+		{
+			"path": "image/character/qunyou_sb_guojiang.jpg",
+			"size": 367893
+		},
+		{
+			"path": "image/character/qunyou_sb_zhugeliang.jpg",
+			"size": 32894
+		},
+		{
+			"path": "image/character/qunyou_shibao.jpg",
+			"size": 24681
+		},
+		{
+			"path": "image/character/qunyou_simarui.jpg",
+			"size": 249809
+		},
+		{
+			"path": "image/character/qunyou_sp_menghuo.jpg",
+			"size": 52461
+		},
+		{
+			"path": "image/character/qunyou_sunce.jpg",
+			"size": 349921
+		},
+		{
+			"path": "image/character/qunyou_sunce_2.jpg",
+			"size": 608167
+		},
+		{
+			"path": "image/character/qunyou_sunchen.jpg",
+			"size": 27175
+		},
+		{
+			"path": "image/character/qunyou_sunhao.jpg",
+			"size": 300475
+		},
+		{
+			"path": "image/character/qunyou_sunxiu.jpg",
+			"size": 269431
+		},
+		{
+			"path": "image/character/qunyou_sunziliufang.jpg",
+			"size": 7912972
+		},
+		{
+			"path": "image/character/qunyou_taishici.jpg",
+			"size": 255071
+		},
+		{
+			"path": "image/character/qunyou_taokan.jpg",
+			"size": 352573
+		},
+		{
+			"path": "image/character/qunyou_v_luxun.jpg",
+			"size": 20019
+		},
+		{
+			"path": "image/character/qunyou_wenyang.jpg",
+			"size": 26159
+		},
+		{
+			"path": "image/character/qunyou_wu_zhangfei.jpg",
+			"size": 143339
+		},
+		{
+			"path": "image/character/qunyou_xx_sunce.jpg",
+			"size": 3104071
+		},
+		{
+			"path": "image/character/qunyou_yang_wang.jpg",
+			"size": 157103
+		},
+		{
+			"path": "image/character/qunyou_yangqun.jpg",
+			"size": 74765
+		},
+		{
+			"path": "image/character/qunyou_zhangfei.jpg",
+			"size": 34393
+		},
+		{
+			"path": "image/character/qunyou_zhangliang.jpg",
+			"size": 52458
+		},
+		{
+			"path": "image/character/qunyou_zhangyan.jpg",
+			"size": 162190
+		},
+		{
+			"path": "image/character/qunyou_zhaoshuang.jpg",
+			"size": 129465
+		},
+		{
+			"path": "image/character/qunyou_zhonghui.jpg",
+			"size": 75128
+		},
+		{
+			"path": "image/character/qunyou_zhongjin.jpg",
+			"size": 192708
+		},
+		{
+			"path": "image/character/qunyou_zhoufei.jpg",
+			"size": 57198
+		},
+		{
+			"path": "image/character/qunyou_zhouyu.jpg",
+			"size": 87009
+		},
+		{
+			"path": "image/character/qunyou_zhugeguo.jpg",
+			"size": 42147
+		},
+		{
+			"path": "image/character/qunyou_zhugeliang.jpg",
+			"size": 282936
+		},
+		{
+			"path": "image/character/qunyou_zoushi.jpg",
+			"size": 62443
+		},
+		{
+			"path": "image/character/shanhe_jiangwei.jpg",
+			"size": 318192
+		},
+		{
+			"path": "image/character/shanhe_lusu.jpg",
+			"size": 341900
+		},
+		{
+			"path": "image/character/shanhe_wangyi.jpg",
+			"size": 335056
+		},
+		{
+			"path": "image/character/threed_dongbai.jpg",
+			"size": 169192
+		},
+		{
+			"path": "image/character/threed_qianzhao.jpg",
+			"size": 129103
+		},
+		{
+			"path": "image/character/wending_clan_xiedaoyun.jpg",
+			"size": 135464
+		},
+		{
+			"path": "image/character/xiaobai_baochu.jpg",
+			"size": 568966
+		},
+		{
+			"path": "image/character/xiaobai_baoxun.jpg",
+			"size": 658452
+		},
+		{
+			"path": "image/character/xiaobai_chengxi.jpg",
+			"size": 2191915
+		},
+		{
+			"path": "image/character/xiaobai_cuifu.jpg",
+			"size": 95038
+		},
+		{
+			"path": "image/character/xiaobai_dengfuren.jpg",
+			"size": 2430742
+		},
+		{
+			"path": "image/character/xiaobai_dinggu.jpg",
+			"size": 2351693
+		},
+		{
+			"path": "image/character/xiaobai_doumiao.jpg",
+			"size": 601468
+		},
+		{
+			"path": "image/character/xiaobai_douwu.jpg",
+			"size": 517095
+		},
+		{
+			"path": "image/character/xiaobai_fanjian.jpg",
+			"size": 6001429
+		},
+		{
+			"path": "image/character/xiaobai_feishi.jpg",
+			"size": 512310
+		},
+		{
+			"path": "image/character/xiaobai_fugu.jpg",
+			"size": 2550482
+		},
+		{
+			"path": "image/character/xiaobai_fuxuan.jpg",
+			"size": 5401678
+		},
+		{
+			"path": "image/character/xiaobai_gaixun.jpg",
+			"size": 841656
+		},
+		{
+			"path": "image/character/xiaobai_gaoding.jpg",
+			"size": 628653
+		},
+		{
+			"path": "image/character/xiaobai_guopu.jpg",
+			"size": 7204645
+		},
+		{
+			"path": "image/character/xiaobai_hanji.jpg",
+			"size": 6308479
+		},
+		{
+			"path": "image/character/xiaobai_heqiao.jpg",
+			"size": 2745020
+		},
+		{
+			"path": "image/character/xiaobai_hexiu.jpg",
+			"size": 572255
+		},
+		{
+			"path": "image/character/xiaobai_heyong.jpg",
+			"size": 2101823
+		},
+		{
+			"path": "image/character/xiaobai_hezhi.jpg",
+			"size": 506028
+		},
+		{
+			"path": "image/character/xiaobai_huangfugui.jpg",
+			"size": 2948672
+		},
+		{
+			"path": "image/character/xiaobai_huangwan.jpg",
+			"size": 5086792
+		},
+		{
+			"path": "image/character/xiaobai_hufang.jpg",
+			"size": 2459915
+		},
+		{
+			"path": "image/character/xiaobai_hushi.jpg",
+			"size": 4436714
+		},
+		{
+			"path": "image/character/xiaobai_huzhi.jpg",
+			"size": 488418
+		},
+		{
+			"path": "image/character/xiaobai_huzong.jpg",
+			"size": 587936
+		},
+		{
+			"path": "image/character/xiaobai_jiangziwen.jpg",
+			"size": 533559
+		},
+		{
+			"path": "image/character/xiaobai_jiangziwen_dead.jpg",
+			"size": 573560
+		},
+		{
+			"path": "image/character/xiaobai_jishao.jpg",
+			"size": 3524199
+		},
+		{
+			"path": "image/character/xiaobai_jiyan.jpg",
+			"size": 3299915
+		},
+		{
+			"path": "image/character/xiaobai_leguang.jpg",
+			"size": 5566571
+		},
+		{
+			"path": "image/character/xiaobai_lifeng.jpg",
+			"size": 2405279
+		},
+		{
+			"path": "image/character/xiaobai_lisheng.jpg",
+			"size": 573422
+		},
+		{
+			"path": "image/character/xiaobai_lite.jpg",
+			"size": 553972
+		},
+		{
+			"path": "image/character/xiaobai_liuhongx.jpg",
+			"size": 3486313
+		},
+		{
+			"path": "image/character/xiaobai_liuji.jpg",
+			"size": 139909
+		},
+		{
+			"path": "image/character/xiaobai_liukun.jpg",
+			"size": 3374981
+		},
+		{
+			"path": "image/character/xiaobai_liumin.jpg",
+			"size": 737635
+		},
+		{
+			"path": "image/character/xiaobai_liuying.jpg",
+			"size": 257304
+		},
+		{
+			"path": "image/character/xiaobai_liying.jpg",
+			"size": 2767909
+		},
+		{
+			"path": "image/character/xiaobai_lizhaoyi.jpg",
+			"size": 324856
+		},
+		{
+			"path": "image/character/xiaobai_louxuan.jpg",
+			"size": 579273
+		},
+		{
+			"path": "image/character/xiaobai_lujix.jpg",
+			"size": 3046449
+		},
+		{
+			"path": "image/character/xiaobai_luoshang.jpg",
+			"size": 6219090
+		},
+		{
+			"path": "image/character/xiaobai_luyu.jpg",
+			"size": 701833
+		},
+		{
+			"path": "image/character/xiaobai_lvyi.jpg",
+			"size": 3111454
+		},
+		{
+			"path": "image/character/xiaobai_lvzhu.jpg",
+			"size": 2426037
+		},
+		{
+			"path": "image/character/xiaobai_malun.jpg",
+			"size": 614109
+		},
+		{
+			"path": "image/character/xiaobai_maohuanghou.jpg",
+			"size": 595845
+		},
+		{
+			"path": "image/character/xiaobai_nieyou.jpg",
+			"size": 6141485
+		},
+		{
+			"path": "image/character/xiaobai_peikai.jpg",
+			"size": 3567897
+		},
+		{
+			"path": "image/character/xiaobai_peiwei.jpg",
+			"size": 3012145
+		},
+		{
+			"path": "image/character/xiaobai_shenmu.jpg",
+			"size": 2103069
+		},
+		{
+			"path": "image/character/xiaobai_shenyi.jpg",
+			"size": 218293
+		},
+		{
+			"path": "image/character/xiaobai_shichong.jpg",
+			"size": 535059
+		},
+		{
+			"path": "image/character/xiaobai_simajun.jpg",
+			"size": 3669209
+		},
+		{
+			"path": "image/character/xiaobai_simayou.jpg",
+			"size": 5458534
+		},
+		{
+			"path": "image/character/xiaobai_simayue.jpg",
+			"size": 3477022
+		},
+		{
+			"path": "image/character/xiaobai_sunshao.jpg",
+			"size": 5413631
+		},
+		{
+			"path": "image/character/xiaobai_suojing.jpg",
+			"size": 655443
+		},
+		{
+			"path": "image/character/xiaobai_tianxu.jpg",
+			"size": 2315670
+		},
+		{
+			"path": "image/character/xiaobai_wangbi.jpg",
+			"size": 507164
+		},
+		{
+			"path": "image/character/xiaobai_wangbimawen.jpg",
+			"size": 3108637
+		},
+		{
+			"path": "image/character/xiaobai_wangjunx.jpg",
+			"size": 637922
+		},
+		{
+			"path": "image/character/xiaobai_wangsi.jpg",
+			"size": 510034
+		},
+		{
+			"path": "image/character/xiaobai_wangxiu.jpg",
+			"size": 2896581
+		},
+		{
+			"path": "image/character/xiaobai_weidan.jpg",
+			"size": 2237359
+		},
+		{
+			"path": "image/character/xiaobai_weiji.jpg",
+			"size": 6517314
+		},
+		{
+			"path": "image/character/xiaobai_xiyingxi.jpg",
+			"size": 643558
+		},
+		{
+			"path": "image/character/xiaobai_xuci.jpg",
+			"size": 587763
+		},
+		{
+			"path": "image/character/xiaobai_xueying.jpg",
+			"size": 4717398
+		},
+		{
+			"path": "image/character/xiaobai_xumu.jpg",
+			"size": 580944
+		},
+		{
+			"path": "image/character/xiaobai_xunkai.jpg",
+			"size": 3374639
+		},
+		{
+			"path": "image/character/xiaobai_xunyue.jpg",
+			"size": 517653
+		},
+		{
+			"path": "image/character/xiaobai_yangxianrong.jpg",
+			"size": 2096897
+		},
+		{
+			"path": "image/character/xiaobai_yangxu.jpg",
+			"size": 459519
+		},
+		{
+			"path": "image/character/xiaobai_yangyong.jpg",
+			"size": 3328343
+		},
+		{
+			"path": "image/character/xiaobai_youchu.jpg",
+			"size": 5626983
+		},
+		{
+			"path": "image/character/xiaobai_zhangfang.jpg",
+			"size": 572836
+		},
+		{
+			"path": "image/character/xiaobai_zhangjian.jpg",
+			"size": 557590
+		},
+		{
+			"path": "image/character/xiaobai_zhangyu.jpg",
+			"size": 597993
+		},
+		{
+			"path": "image/character/xiaobai_zhaoqi.jpg",
+			"size": 2234737
+		},
+		{
+			"path": "image/character/xiaobai_zhaorao.jpg",
+			"size": 6077104
+		},
+		{
+			"path": "image/character/xiaobai_zhaoshuang.jpg",
+			"size": 2438551
+		},
+		{
+			"path": "image/character/xiaobai_zhaoyu.jpg",
+			"size": 71894
+		},
+		{
+			"path": "image/character/xiaobai_zhaozi.jpg",
+			"size": 2972383
+		},
+		{
+			"path": "image/character/xiaobai_zhugerong.jpg",
+			"size": 586162
+		},
+		{
+			"path": "image/character/xiaobai_zhushixing.jpg",
+			"size": 2526790
+		},
+		{
+			"path": "image/character/xiaobai_zuosi.jpg",
+			"size": 2404092
+		},
+		{
+			"path": "image/character/xingyu_dianwei.jpg",
+			"size": 50271
+		},
+		{
+			"path": "image/character/xingyu_dingfuren.jpg",
+			"size": 38937
+		},
+		{
+			"path": "image/character/xingyu_dongtaihou.jpg",
+			"size": 57586
+		},
+		{
+			"path": "image/character/xingyu_dongzhao.jpg",
+			"size": 56499
+		},
+		{
+			"path": "image/character/xingyu_huaman.jpg",
+			"size": 66303
+		},
+		{
+			"path": "image/character/xingyu_jiaxu.jpg",
+			"size": 39997
+		},
+		{
+			"path": "image/character/xingyu_liubei.jpg",
+			"size": 33155
+		},
+		{
+			"path": "image/character/xingyu_liubian.jpg",
+			"size": 41815
+		},
+		{
+			"path": "image/character/xingyu_majun.jpg",
+			"size": 37430
+		},
+		{
+			"path": "image/character/xingyu_ruanji.jpg",
+			"size": 44941
+		},
+		{
+			"path": "image/character/xingyu_shiyi.jpg",
+			"size": 42454
+		},
+		{
+			"path": "image/character/xingyu_sunce.jpg",
+			"size": 51025
+		},
+		{
+			"path": "image/character/xingyu_sunquan.jpg",
+			"size": 40777
+		},
+		{
+			"path": "image/character/xingyu_sunshangxiang.jpg",
+			"size": 45942
+		},
+		{
+			"path": "image/character/xingyu_sunyu.jpg",
+			"size": 48216
+		},
+		{
+			"path": "image/character/xingyu_xiahouba.jpg",
+			"size": 47966
+		},
+		{
+			"path": "image/character/xingyu_xunyu_xunyou.jpg",
+			"size": 45122
+		},
+		{
+			"path": "image/character/xingyu_xushi.jpg",
+			"size": 51643
+		},
+		{
+			"path": "image/character/xingyu_yangaoruo.jpg",
+			"size": 41486
+		},
+		{
+			"path": "image/character/xingyu_zhangfei.jpg",
+			"size": 41385
+		},
+		{
+			"path": "image/character/xingyu_zhugeshang_zhangzun.jpg",
+			"size": 43592
+		},
+		{
+			"path": "image/character/xuandie_lvzhi.jpg",
+			"size": 464258
+		},
+		{
+			"path": "image/character/xuandie_wenjun.jpg",
+			"size": 585157
+		},
+		{
+			"path": "image/character/xuandie_xunguan.jpg",
+			"size": 444645
+		},
+		{
+			"path": "image/character/xuandie_zuti.jpg",
+			"size": 404676
+		},
+		{
+			"path": "image/character/yachaiclan_cuiyan.jpg",
+			"size": 66391
+		},
+		{
+			"path": "image/character/yachaiclan_diaochan.jpg",
+			"size": 525683
+		},
+		{
+			"path": "image/character/yachaiclan_luji.jpg",
+			"size": 39987
+		},
+		{
+			"path": "image/character/yachaiclan_luji2.jpg",
+			"size": 362739
+		},
+		{
+			"path": "image/character/yachaiclan_lukai.jpg",
+			"size": 89983
+		},
+		{
+			"path": "image/character/yachaiclan_lukang.jpg",
+			"size": 810795
+		},
+		{
+			"path": "image/character/yachaiclan_luxun.jpg",
+			"size": 522959
+		},
+		{
+			"path": "image/character/yachaiclan_luyun.jpg",
+			"size": 49953
+		},
+		{
+			"path": "image/character/yachaiclan_luyusheng.jpg",
+			"size": 265079
+		},
+		{
+			"path": "image/character/yachaiclan_wangxiang.jpg",
+			"size": 436554
+		},
+		{
+			"path": "image/character/yachaiclan_wuyi.jpg",
+			"size": 60427
+		},
+		{
+			"path": "image/character/yachaiclan_xunyu.jpg",
+			"size": 204906
+		},
+		{
+			"path": "image/character/yachaiclan_zhugedan.jpg",
+			"size": 549103
+		},
+		{
+			"path": "image/character/yachaiclan_zhugejin.jpg",
+			"size": 100934
+		},
+		{
+			"path": "image/character/yachaiclan_zhugeke.jpg",
+			"size": 394167
+		},
+		{
+			"path": "image/character/yachaiclan_zhugeliang.jpg",
+			"size": 59523
+		},
+		{
+			"path": "image/character/yachaiclan_zhugeliang2.jpg",
+			"size": 77754
+		},
+		{
+			"path": "image/character/yachaiclan_zhugeshang.jpg",
+			"size": 214510
+		},
+		{
+			"path": "image/character/yachaiclan_zhugezhan.jpg",
+			"size": 79161
+		},
+		{
+			"path": "image/character/zhuoming_beimihu.jpg",
+			"size": 119538
+		},
+		{
+			"path": "image/character/zhuoming_dongzhuo.jpg",
+			"size": 300377
+		},
+		{
+			"path": "image/character/zhuoming_gongsunyuan.jpg",
+			"size": 211587
+		},
+		{
+			"path": "image/character/zhuoming_liuyan.jpg",
+			"size": 34503
+		},
+		{
+			"path": "image/character/zhuoming_mateng.jpg",
+			"size": 67042
+		},
+		{
+			"path": "image/character/zishu_duanjiong.jpg",
+			"size": 264248
+		},
+		{
+			"path": "image/character/zishu_liangxi.jpg",
+			"size": 34915
+		},
+		{
+			"path": "image/character/zishu_panshu.jpg",
+			"size": 43934
+		},
+		{
+			"path": "image/character/zishu_wangguan.jpg",
+			"size": 193661
+		},
+		{
+			"path": "image/character/zishu_xunyu.jpg",
+			"size": 232053
+		},
+		{
+			"path": "image/character/zishu_zangba.jpg",
+			"size": 68924
+		},
+		{
+			"path": "image/character/zishu_zhangjinyun.jpg",
+			"size": 237879
+		},
+		{
+			"path": "image/character/zizi_caozhencaoxiu.jpg",
+			"size": 64841
+		},
+		{
+			"path": "image/character/zizi_guotufengji.jpg",
+			"size": 41662
+		},
+		{
+			"path": "image/character/zizi_jiangwanfeiyi.jpg",
+			"size": 45911
+		},
+		{
+			"path": "image/character/zizi_weiwenzhugezhi.jpg",
+			"size": 48859
+		},
+		{
+			"path": "image/character/zizi_yangzhiyangyan.jpg",
+			"size": 57470
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/_八张预览.jpg",
+			"size": 590379
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_heyan.jpg",
+			"size": 80207
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_jiangwei.jpg",
+			"size": 76224
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_lichunxiang.jpg",
+			"size": 78544
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_liuling.jpg",
+			"size": 66531
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_lukang.jpg",
+			"size": 105147
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_nuqi_jiangwei.jpg",
+			"size": 91131
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_pengyang.jpg",
+			"size": 64832
+		},
+		{
+			"path": "image/character/二蛋复刻皮肤/maokuo_zanghong.jpg",
+			"size": 71456
+		},
+		{
+			"path": "src/card/data.js",
+			"size": 10109
+		},
+		{
+			"path": "src/card/patchAssets.js",
+			"size": 290
+		},
+		{
+			"path": "src/card/translate.js",
+			"size": 1484
+		},
+		{
+			"path": "src/character/characterSubstitute.js",
+			"size": 447
+		},
+		{
+			"path": "src/character/data.js",
+			"size": 69693
+		},
+		{
+			"path": "src/character/intro.js",
+			"size": 36142
+		},
+		{
+			"path": "src/character/patchAssets.js",
+			"size": 445
+		},
+		{
+			"path": "src/character/replace.js",
+			"size": 1886
+		},
+		{
+			"path": "src/character/title.js",
+			"size": 16060
+		},
+		{
+			"path": "src/character/translate.js",
+			"size": 30919
+		},
+		{
+			"path": "src/package.js",
+			"size": 25875
+		},
+		{
+			"path": "src/precontent.js",
+			"size": 19313
+		},
+		{
+			"path": "src/skill/chashui.js",
+			"size": 609457
+		},
+		{
+			"path": "src/skill/chashuiSp.js",
+			"size": 42565
+		},
+		{
+			"path": "src/skill/clan.js",
+			"size": 21144
+		},
+		{
+			"path": "src/skill/helpers.js",
+			"size": 100931
+		},
+		{
+			"path": "src/skill/identityYe.js",
+			"size": 10051
+		},
+		{
+			"path": "src/skill/index.js",
+			"size": 3250
+		},
+		{
+			"path": "src/skill/maokuo.js",
+			"size": 222661
+		},
+		{
+			"path": "src/skill/qunsai.js",
+			"size": 289942
+		},
+		{
+			"path": "src/skill/sanshe.js",
+			"size": 732569
+		},
+		{
+			"path": "src/skill/threed.js",
+			"size": 1144668
+		},
+		{
+			"path": "src/skill/visiblePile.js",
+			"size": 3216
+		},
+		{
+			"path": "src/skill/xiaobai.js",
+			"size": 883541
+		},
+		{
+			"path": "src/skill/xingyu.js",
+			"size": 140951
+		},
+		{
+			"path": "src/skill/yachai.js",
+			"size": 87342
+		},
+		{
+			"path": "src/translate/chashui.js",
+			"size": 47764
+		},
+		{
+			"path": "src/translate/clan.js",
+			"size": 1924
+		},
+		{
+			"path": "src/translate/dynamicTranslate.js",
+			"size": 47429
+		},
+		{
+			"path": "src/translate/maokuo.js",
+			"size": 20591
+		},
+		{
+			"path": "src/translate/misc.js",
+			"size": 154
+		},
+		{
+			"path": "src/translate/qiufeng.js",
+			"size": 2033
+		},
+		{
+			"path": "src/translate/qunyou.js",
+			"size": 56263
+		},
+		{
+			"path": "src/translate/shanhe.js",
+			"size": 8309
+		},
+		{
+			"path": "src/translate/skill.js",
+			"size": 1455
+		},
+		{
+			"path": "src/translate/threed.js",
+			"size": 53919
+		},
+		{
+			"path": "src/translate/wending.js",
+			"size": 2683
+		},
+		{
+			"path": "src/translate/xiaobai.js",
+			"size": 57458
+		},
+		{
+			"path": "src/translate/xingyu.js",
+			"size": 13381
+		},
+		{
+			"path": "src/translate/xuandie.js",
+			"size": 2494
+		},
+		{
+			"path": "src/translate/yachai.js",
+			"size": 9982
+		},
+		{
+			"path": "src/translate/zhuoming.js",
+			"size": 5506
+		},
+		{
+			"path": "src/translate/zishu.js",
+			"size": 6867
+		},
+		{
+			"path": "src/translate/zizi.js",
+			"size": 2670
+		},
+		{
+			"path": "src/update.js",
+			"size": 15810
+		},
+		{
+			"path": "tools/gen-manifest.mjs",
+			"size": 3412
+		},
+		{
+			"path": "tools/skill-prefix-stat.mjs",
+			"size": 1954
+		},
+		{
+			"path": "tools/update-readme.mjs",
+			"size": 15421
+		},
+		{
+			"path": "tools/卡牌识别预处理/card_crop.py",
+			"size": 8265
+		},
+		{
+			"path": "tools/卡牌识别预处理/使用说明.md",
+			"size": 2707
+		},
+		{
+			"path": "tools/卡牌识别预处理/启动.bat",
+			"size": 49
+		},
+		{
+			"path": "tools/插画裁切器/yunet.onnx",
+			"size": 232589
+		},
+		{
+			"path": "tools/插画裁切器/使用说明.md",
+			"size": 7938
+		},
+		{
+			"path": "tools/插画裁切器/启动.bat",
+			"size": 1640
+		},
+		{
+			"path": "tools/插画裁切器/插画裁切器.py",
+			"size": 29523
+		},
+		{
+			"path": "tools/更新readme.bat",
+			"size": 72
+		},
+		{
+			"path": "tools/角色添加器/README.md",
+			"size": 4575
+		},
+		{
+			"path": "tools/角色添加器/app.js",
+			"size": 14587
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T03-36-21/src__package.js",
+			"size": 4580
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T03-37-33/src__character__data.js",
+			"size": 18239
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T03-37-33/src__character__intro.js",
+			"size": 11393
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T03-37-33/src__character__title.js",
+			"size": 4125
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T03-37-33/src__character__translate.js",
+			"size": 6647
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T03-37-33/src__package.js",
+			"size": 4606
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-05-44/src__character__data.js",
+			"size": 18239
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-05-44/src__character__intro.js",
+			"size": 11393
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-05-44/src__character__title.js",
+			"size": 4125
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-05-44/src__character__translate.js",
+			"size": 6647
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-05-44/src__package.js",
+			"size": 4606
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-09-35/src__character__data.js",
+			"size": 18239
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-09-35/src__character__intro.js",
+			"size": 11393
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-09-35/src__character__title.js",
+			"size": 4125
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-09-35/src__character__translate.js",
+			"size": 6647
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T04-09-35/src__package.js",
+			"size": 4606
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T06-47-34/src__character__data.js",
+			"size": 18432
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T06-47-34/src__character__intro.js",
+			"size": 11445
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T06-47-34/src__character__title.js",
+			"size": 4166
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T06-47-34/src__character__translate.js",
+			"size": 6753
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-05T06-47-34/src__package.js",
+			"size": 4658
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T06-59-00/src__character__data.js",
+			"size": 18892
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T06-59-00/src__character__intro.js",
+			"size": 11565
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T06-59-00/src__character__title.js",
+			"size": 4278
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T06-59-00/src__character__translate.js",
+			"size": 6998
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T06-59-00/src__package.js",
+			"size": 4908
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-24-12/src__character__data.js",
+			"size": 19036
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-24-12/src__character__intro.js",
+			"size": 11605
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-24-12/src__character__title.js",
+			"size": 4315
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-24-12/src__character__translate.js",
+			"size": 7071
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-24-12/src__package.js",
+			"size": 4927
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-59-33/src__character__data.js",
+			"size": 19185
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-59-33/src__character__intro.js",
+			"size": 11645
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-59-33/src__character__title.js",
+			"size": 4352
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-59-33/src__character__translate.js",
+			"size": 7151
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-06T09-59-33/src__package.js",
+			"size": 4946
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-09T14-18-53/src__character__data.js",
+			"size": 19360
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-09T14-18-53/src__character__intro.js",
+			"size": 12146
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-09T14-18-53/src__character__title.js",
+			"size": 4394
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-09T14-18-53/src__character__translate.js",
+			"size": 7228
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-09T14-18-53/src__package.js",
+			"size": 4946
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T11-44-09/src__character__data.js",
+			"size": 19501
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T11-44-09/src__character__intro.js",
+			"size": 12187
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T11-44-09/src__character__title.js",
+			"size": 4429
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T11-44-09/src__character__translate.js",
+			"size": 7297
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T11-44-09/src__package.js",
+			"size": 4963
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T16-18-32/src__character__data.js",
+			"size": 19679
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T16-18-32/src__character__intro.js",
+			"size": 12407
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T16-18-32/src__character__title.js",
+			"size": 4472
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T16-18-32/src__character__translate.js",
+			"size": 7376
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-10T16-18-32/src__package.js",
+			"size": 4963
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-11T23-11-00/src__character__data.js",
+			"size": 19827
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-11T23-11-00/src__character__intro.js",
+			"size": 12444
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-11T23-11-00/src__character__title.js",
+			"size": 4509
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-11T23-11-00/src__character__translate.js",
+			"size": 7449
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-11T23-11-00/src__package.js",
+			"size": 4982
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-09-25/src__character__data.js",
+			"size": 19974
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-09-25/src__character__intro.js",
+			"size": 12485
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-09-25/src__character__title.js",
+			"size": 4544
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-09-25/src__character__translate.js",
+			"size": 7518
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-09-25/src__package.js",
+			"size": 4999
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-25-05/src__character__data.js",
+			"size": 20123
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-25-05/src__character__intro.js",
+			"size": 12526
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-25-05/src__character__title.js",
+			"size": 4579
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-25-05/src__character__translate.js",
+			"size": 7587
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T00-25-05/src__package.js",
+			"size": 5016
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T07-19-47/src__character__data.js",
+			"size": 20249
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T07-19-47/src__character__intro.js",
+			"size": 12567
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T07-19-47/src__character__title.js",
+			"size": 4614
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T07-19-47/src__character__translate.js",
+			"size": 7616
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T07-19-47/src__package.js",
+			"size": 5016
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T08-31-31/src__character__data.js",
+			"size": 20438
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T08-31-31/src__character__intro.js",
+			"size": 12900
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T08-31-31/src__character__title.js",
+			"size": 4654
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T08-31-31/src__character__translate.js",
+			"size": 7689
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T08-31-31/src__package.js",
+			"size": 5016
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T09-39-52/src__character__data.js",
+			"size": 20589
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T09-39-52/src__character__intro.js",
+			"size": 13044
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T09-39-52/src__character__title.js",
+			"size": 4694
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T09-39-52/src__character__translate.js",
+			"size": 7768
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T09-39-52/src__package.js",
+			"size": 5038
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T16-59-34/src__character__data.js",
+			"size": 20754
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T16-59-34/src__character__intro.js",
+			"size": 13086
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T16-59-34/src__character__title.js",
+			"size": 4730
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T16-59-34/src__character__translate.js",
+			"size": 7839
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T16-59-34/src__package.js",
+			"size": 5056
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T23-38-39/src__character__data.js",
+			"size": 20945
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T23-38-39/src__character__intro.js",
+			"size": 13139
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T23-38-39/src__character__title.js",
+			"size": 4771
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T23-38-39/src__character__translate.js",
+			"size": 7914
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-12T23-38-39/src__package.js",
+			"size": 5056
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-00-01/src__character__data.js",
+			"size": 21122
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-00-01/src__character__intro.js",
+			"size": 13188
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-00-01/src__character__title.js",
+			"size": 4808
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-00-01/src__character__translate.js",
+			"size": 7987
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-00-01/src__package.js",
+			"size": 5075
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-50-35/src__character__data.js",
+			"size": 21314
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-50-35/src__character__intro.js",
+			"size": 13275
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-50-35/src__character__title.js",
+			"size": 4877
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-50-35/src__character__translate.js",
+			"size": 8131
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T01-50-35/src__package.js",
+			"size": 5157
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T15-22-17/src__character__data.js",
+			"size": 21444
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T15-22-17/src__character__intro.js",
+			"size": 13642
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T15-22-17/src__character__title.js",
+			"size": 4916
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T15-22-17/src__character__translate.js",
+			"size": 8167
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-13T15-22-17/src__package.js",
+			"size": 5217
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T11-33-05/src__character__data.js",
+			"size": 21601
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T11-33-05/src__character__intro.js",
+			"size": 13753
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T11-33-05/src__character__title.js",
+			"size": 4954
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T11-33-05/src__character__translate.js",
+			"size": 8196
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T11-33-05/src__package.js",
+			"size": 5217
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T15-10-12/src__character__data.js",
+			"size": 21752
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T15-10-12/src__character__intro.js",
+			"size": 15205
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T15-10-12/src__character__title.js",
+			"size": 4996
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T15-10-12/src__character__translate.js",
+			"size": 8282
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-14T15-10-12/src__package.js",
+			"size": 5239
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T11-04-51/src__character__data.js",
+			"size": 21926
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T11-04-51/src__character__intro.js",
+			"size": 15249
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T11-04-51/src__character__title.js",
+			"size": 5037
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T11-04-51/src__character__translate.js",
+			"size": 8357
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T11-04-51/src__package.js",
+			"size": 5239
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T13-04-50/src__character__data.js",
+			"size": 22067
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T13-04-50/src__character__intro.js",
+			"size": 15284
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T13-04-50/src__character__title.js",
+			"size": 5073
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T13-04-50/src__character__translate.js",
+			"size": 8428
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T13-04-50/src__package.js",
+			"size": 5257
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T14-33-08/src__character__data.js",
+			"size": 22213
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T14-33-08/src__character__intro.js",
+			"size": 15327
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T14-33-08/src__character__title.js",
+			"size": 5110
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T14-33-08/src__character__translate.js",
+			"size": 8462
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-15T14-33-08/src__package.js",
+			"size": 5257
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-17T15-47-46/src__character__data.js",
+			"size": 22996
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-17T15-47-46/src__character__intro.js",
+			"size": 15599
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-17T15-47-46/src__character__title.js",
+			"size": 5294
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-17T15-47-46/src__character__translate.js",
+			"size": 8825
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-17T15-47-46/src__package.js",
+			"size": 5351
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-20T12-57-11/src__character__data.js",
+			"size": 29130
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-20T12-57-11/src__character__intro.js",
+			"size": 18074
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-20T12-57-11/src__character__title.js",
+			"size": 6817
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-20T12-57-11/src__character__translate.js",
+			"size": 11810
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-20T12-57-11/src__package.js",
+			"size": 10318
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T01-14-56/src__character__data.js",
+			"size": 32526
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T01-14-56/src__character__intro.js",
+			"size": 19082
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T01-14-56/src__character__title.js",
+			"size": 7641
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T01-14-56/src__character__translate.js",
+			"size": 13514
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T01-14-56/src__package.js",
+			"size": 10748
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T17-46-13/src__character__data.js",
+			"size": 34054
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T17-46-13/src__character__intro.js",
+			"size": 19552
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T17-46-13/src__character__title.js",
+			"size": 8028
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T17-46-13/src__character__translate.js",
+			"size": 14225
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-25T17-46-13/src__package.js",
+			"size": 10935
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T04-31-29/src__character__data.js",
+			"size": 35213
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T04-31-29/src__character__intro.js",
+			"size": 19846
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T04-31-29/src__character__title.js",
+			"size": 8297
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T04-31-29/src__character__translate.js",
+			"size": 14752
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T04-31-29/src__package.js",
+			"size": 11047
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T08-12-39/src__character__data.js",
+			"size": 35360
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T08-12-39/src__character__intro.js",
+			"size": 20177
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T08-12-39/src__character__title.js",
+			"size": 8338
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T08-12-39/src__character__translate.js",
+			"size": 14840
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-26T08-12-39/src__package.js",
+			"size": 11350
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T10-54-37/src__character__data.js",
+			"size": 35356
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T10-54-37/src__character__intro.js",
+			"size": 20752
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T10-54-37/src__character__title.js",
+			"size": 8304
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T10-54-37/src__character__translate.js",
+			"size": 14877
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T10-54-37/src__package.js",
+			"size": 11369
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T16-24-47/src__character__data.js",
+			"size": 35521
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T16-24-47/src__character__intro.js",
+			"size": 20869
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T16-24-47/src__character__title.js",
+			"size": 8337
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T16-24-47/src__character__translate.js",
+			"size": 14946
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-09-27T16-24-47/src__package.js",
+			"size": 11390
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T04-00-06/src__character__data.js",
+			"size": 35578
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T04-00-06/src__character__intro.js",
+			"size": 21211
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T04-00-06/src__character__title.js",
+			"size": 8367
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T04-00-06/src__character__translate.js",
+			"size": 15018
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T04-00-06/src__package.js",
+			"size": 11634
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T08-42-57/src__character__data.js",
+			"size": 35716
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T08-42-57/src__character__intro.js",
+			"size": 21088
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T08-42-57/src__character__title.js",
+			"size": 8403
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T08-42-57/src__character__translate.js",
+			"size": 15089
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-01T08-42-57/src__package.js",
+			"size": 11769
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-54-53/src__character__data.js",
+			"size": 37446
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-54-53/src__character__intro.js",
+			"size": 21848
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-54-53/src__character__title.js",
+			"size": 8680
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-54-53/src__character__translate.js",
+			"size": 15836
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-54-53/src__package.js",
+			"size": 12026
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-57-28/src__character__data.js",
+			"size": 37446
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-57-28/src__character__intro.js",
+			"size": 21848
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-57-28/src__character__title.js",
+			"size": 8680
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-57-28/src__character__translate.js",
+			"size": 15836
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-57-28/src__package.js",
+			"size": 12026
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-58-54/src__character__data.js",
+			"size": 37446
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-58-54/src__character__intro.js",
+			"size": 21848
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-58-54/src__character__title.js",
+			"size": 8680
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-58-54/src__character__translate.js",
+			"size": 15836
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-58-54/src__package.js",
+			"size": 12026
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-59-14/src__character__data.js",
+			"size": 37446
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-59-14/src__character__intro.js",
+			"size": 21848
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-59-14/src__character__title.js",
+			"size": 8680
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-59-14/src__character__translate.js",
+			"size": 15836
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T02-59-14/src__package.js",
+			"size": 12026
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T07-24-43/src__character__data.js",
+			"size": 37446
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T07-24-43/src__character__intro.js",
+			"size": 21848
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T07-24-43/src__character__title.js",
+			"size": 8680
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T07-24-43/src__character__translate.js",
+			"size": 15836
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T07-24-43/src__package.js",
+			"size": 12026
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T15-42-31/src__character__data.js",
+			"size": 37594
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T15-42-31/src__character__intro.js",
+			"size": 22413
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T15-42-31/src__character__title.js",
+			"size": 8720
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T15-42-31/src__character__translate.js",
+			"size": 15918
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T15-42-31/src__package.js",
+			"size": 12047
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T16-49-25/src__character__data.js",
+			"size": 37735
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T16-49-25/src__character__intro.js",
+			"size": 22452
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T16-49-25/src__character__title.js",
+			"size": 8753
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T16-49-25/src__character__translate.js",
+			"size": 15985
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-05T16-49-25/src__package.js",
+			"size": 12064
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-06T03-05-27/src__character__data.js",
+			"size": 37882
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-06T03-05-27/src__character__intro.js",
+			"size": 22492
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-06T03-05-27/src__character__title.js",
+			"size": 8787
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-06T03-05-27/src__character__translate.js",
+			"size": 16054
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-06T03-05-27/src__package.js",
+			"size": 12082
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-07T02-02-37/src__character__data.js",
+			"size": 41067
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-07T02-02-37/src__character__intro.js",
+			"size": 23338
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-07T02-02-37/src__character__title.js",
+			"size": 9519
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-07T02-02-37/src__character__translate.js",
+			"size": 17587
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-07T02-02-37/src__package.js",
+			"size": 12484
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-17T12-24-12/src__character__data.js",
+			"size": 42300
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-17T12-24-12/src__character__intro.js",
+			"size": 24124
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-17T12-24-12/src__character__title.js",
+			"size": 9751
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-17T12-24-12/src__character__translate.js",
+			"size": 18190
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-17T12-24-12/src__package.js",
+			"size": 12745
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-18T02-01-24/src__character__data.js",
+			"size": 42460
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-18T02-01-24/src__character__intro.js",
+			"size": 24250
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-18T02-01-24/src__character__title.js",
+			"size": 9785
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-18T02-01-24/src__character__translate.js",
+			"size": 18262
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-18T02-01-24/src__package.js",
+			"size": 12763
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-19T11-17-35/src__character__data.js",
+			"size": 42581
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-19T11-17-35/src__character__intro.js",
+			"size": 24482
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-19T11-17-35/src__character__title.js",
+			"size": 9819
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-19T11-17-35/src__character__translate.js",
+			"size": 18331
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-19T11-17-35/src__package.js",
+			"size": 12781
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-21T15-17-35/src__character__data.js",
+			"size": 42728
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-21T15-17-35/src__character__intro.js",
+			"size": 24690
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-21T15-17-35/src__character__title.js",
+			"size": 9856
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-21T15-17-35/src__character__translate.js",
+			"size": 18413
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-21T15-17-35/src__package.js",
+			"size": 12802
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-22T14-28-15/src__character__data.js",
+			"size": 42876
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-22T14-28-15/src__character__title.js",
+			"size": 9895
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-22T14-28-15/src__character__translate.js",
+			"size": 18502
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-22T14-28-15/src__package.js",
+			"size": 12825
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-25T10-24-26/src__character__data.js",
+			"size": 42999
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-25T10-24-26/src__character__intro.js",
+			"size": 24772
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-25T10-24-26/src__character__title.js",
+			"size": 9929
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-25T10-24-26/src__character__translate.js",
+			"size": 18571
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-25T10-24-26/src__package.js",
+			"size": 12843
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-31T12-12-10/src__character__data.js",
+			"size": 47115
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-31T12-12-10/src__character__intro.js",
+			"size": 26457
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-31T12-12-10/src__character__title.js",
+			"size": 10831
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-31T12-12-10/src__character__translate.js",
+			"size": 20480
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-10-31T12-12-10/src__package.js",
+			"size": 16298
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T12-26-58/src__character__data.js",
+			"size": 69376
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T12-26-58/src__character__intro.js",
+			"size": 34551
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T12-26-58/src__character__title.js",
+			"size": 15991
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T12-26-58/src__character__translate.js",
+			"size": 30763
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T12-26-58/src__package.js",
+			"size": 25835
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T13-34-36/src__character__data.js",
+			"size": 69501
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T13-34-36/src__character__intro.js",
+			"size": 34698
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T13-34-36/src__character__title.js",
+			"size": 16022
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T13-34-36/src__character__translate.js",
+			"size": 30832
+		},
+		{
+			"path": "tools/角色添加器/backups/2026-12-01T13-34-36/src__package.js",
+			"size": 25853
+		},
+		{
+			"path": "tools/角色添加器/index.html",
+			"size": 4849
+		},
+		{
+			"path": "tools/角色添加器/server.mjs",
+			"size": 35203
+		},
+		{
+			"path": "tools/角色添加器/style.css",
+			"size": 6877
+		},
+		{
+			"path": "tools/角色添加器/启动武将添加器.bat",
+			"size": 347
+		}
+	]
+}
