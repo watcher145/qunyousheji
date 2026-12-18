@@ -52,5 +52,10 @@ jobs:
             echo "未配置 GITCODE_TOKEN Secret，跳过同步到 GitCode"
             exit 0
           fi
+          echo "before unshallow: shallow=$(git rev-parse --is-shallow-repository) commits=$(git rev-list --count HEAD)"
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch --unshallow origin
+            echo "after unshallow: shallow=$(git rev-parse --is-shallow-repository) commits=$(git rev-list --count HEAD)"
+          fi
           git -c http.postBuffer=524288000 -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
             push --force --progress "https://watcher145:${GITCODE_TOKEN}@gitcode.com/watcher145/qunyousheji.git" HEAD:main
