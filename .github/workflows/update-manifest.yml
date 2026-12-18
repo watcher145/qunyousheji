@@ -43,11 +43,14 @@ jobs:
           branch: main
 
       - name: 同步推送到 GitCode 镜像
+        timeout-minutes: 5
         env:
           GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           if [ -z "$GITCODE_TOKEN" ]; then
             echo "未配置 GITCODE_TOKEN Secret，跳过同步到 GitCode"
             exit 0
           fi
-          git push --force "https://watcher145:${GITCODE_TOKEN}@gitcode.com/watcher145/qunyousheji.git" HEAD:main
+          git -c http.postBuffer=524288000 -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+            push --force --progress "https://watcher145:${GITCODE_TOKEN}@gitcode.com/watcher145/qunyousheji.git" HEAD:main
