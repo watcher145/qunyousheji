@@ -18,6 +18,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0
           # 用拥有 admin 权限的 PAT 推送，绕过 main 的 PR 规则；secret 未配置时回退到默认 GITHUB_TOKEN
           token: ${{ secrets.MANIFEST_PUSH_TOKEN || github.token }}
 
@@ -40,3 +41,13 @@ jobs:
           commit_user_name: github-actions[bot]
           commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
           branch: main
+
+      - name: 同步推送到 GitCode 镜像
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+        run: |
+          if [ -z "$GITCODE_TOKEN" ]; then
+            echo "未配置 GITCODE_TOKEN Secret，跳过同步到 GitCode"
+            exit 0
+          fi
+          git push --force "https://watcher145:${GITCODE_TOKEN}@gitcode.com/watcher145/qunyousheji.git" HEAD:main

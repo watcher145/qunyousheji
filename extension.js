@@ -1,6 +1,7 @@
+import { game } from "noname";
 import { getPackage } from "./src/package.js";
 import { precontent } from "./src/precontent.js";
-import { runExtensionUpdate } from "./src/update.js";
+import { autoCheckExtensionUpdate, getUpdateRowHtml, openExtensionUpdater } from "./src/update.js";
 import { setupCharacterReplace } from "./src/character/replace.js";
 import { setupIdentityYe } from "./src/skill/identityYe.js";
 import { setupVisiblePile } from "./src/skill/visiblePile.js";
@@ -16,6 +17,7 @@ export default function () {
 			setupCharacterReplace();
 			setupIdentityYe();
 			setupVisiblePile();
+			setTimeout(() => autoCheckExtensionUpdate(), 1800);
 		},
 		content(config, pack) {},
 		prepare() {},
@@ -24,9 +26,17 @@ export default function () {
 		config: {
 			qunyousheji_update: {
 				clear: true,
-				name: '<button type="button">检查扩展更新</button>',
+				name: getUpdateRowHtml(),
 				async onclick() {
-					await runExtensionUpdate(this);
+					await openExtensionUpdater();
+				},
+			},
+			auto_update: {
+				name: "启动时自动检查更新",
+				init: true,
+				intro: "进入游戏后静默探测是否有新版，有可用更新时弹出提醒（无网络或已是最新时不打扰）。",
+				onclick(bool) {
+					game.saveExtensionConfig("群友设计", "auto_update", bool);
 				},
 			},
 			xuandie_xunguan: {

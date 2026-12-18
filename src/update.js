@@ -1,24 +1,41 @@
 /**
- * 群友设计扩展在线更新模块
+ * 群友设计扩展在线更新模块（宣纸青黛手札风独立弹窗 UI）
  *
  * 架构：
- *  - 仓库端：tools/gen-manifest.mjs 由 GitHub Actions 在每次推送 main 后生成 file.json（文件路径+大小清单）
- *  - 客户端：镜像源探测 → 取清单比对差异 → 增量下载到 update_temp → 校验 → 备份旧文件 → 安装 → 失败回滚
- *
- * 下载源是 raw.githubusercontent.com 的加速镜像前缀，按国内可用性排序（2026-11 实测 ghfast.top 可用），
- * 运行时会自动逐个探测并记住上次成功的源；所有源都失败时，错误信息里列出每个源的具体失败原因。
+ *  - 仓库端：tools/gen-manifest.mjs 由 GitHub Actions 在推送 main 后生成 file.json（path + size）与 info.json.lastEditTime
+ *  - 客户端：自动/手动选源 → 清单比对（支持分类预览差异与强制全量重装）→ 4 并发下载到 update_temp →
+ *            校验 info.json/extension.js → 备份旧文件到 update_backup → 写入并清理旧文件 → 失败自动回滚
  */
-import { lib, game } from "noname";
+import { lib, game, ui } from "noname";
 
 const EXT_NAME = "群友设计";
 const EXT_DIR = `extension/${EXT_NAME}`;
-const REPO_RAW = "https://raw.githubusercontent.com/watcher145/qunyousheji/main";
+const GITHUB_RAW = "https://raw.githubusercontent.com/watcher145/qunyousheji/main";
+const GITCODE_REPO = "watcher145/qunyousheji";
+
+const encodePath = (path) => path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
 
 const SOURCES = [
-	{ name: "ghfast.top 加速", prefix: "https://ghfast.top/" },
-	{ name: "gh-proxy.com 加速", prefix: "https://gh-proxy.com/" },
-	{ name: "ghproxy.link 加速", prefix: "https://ghproxy.link/" },
-	{ name: "GitHub 直连", prefix: "" },
+	{
+		name: "GitCode API",
+		label: "GitCode 国内",
+		buildUrl: (path, ts) => `https://api.gitcode.com/api/v5/repos/${GITCODE_REPO}/raw/${encodePath(path)}?ref=main&t=${ts}`,
+	},
+	{
+		name: "GitCode Raw",
+		label: "GitCode Raw",
+		buildUrl: (path, ts) => `https://raw.gitcode.com/${GITCODE_REPO}/raw/main/${encodePath(path)}?t=${ts}`,
+	},
+	{
+		name: "gh-proxy.com",
+		label: "gh-proxy 加速",
+		buildUrl: (path, ts) => `https://gh-proxy.com/${GITHUB_RAW}/${encodePath(path)}?t=${ts}`,
+	},
+	{
+		name: "GitHub 直连",
+		label: "GitHub 直连",
+		buildUrl: (path, ts) => `${GITHUB_RAW}/${encodePath(path)}?t=${ts}`,
+	},
 ];
 
 const INFO_JSON = "info.json";
@@ -26,48 +43,108 @@ const FILE_JSON = "file.json";
 const TEMP_DIR = `${EXT_DIR}/update_temp`;
 const BACKUP_DIR = `${EXT_DIR}/update_backup`;
 const SOURCE_KEY = `extension_${EXT_NAME}_update_source`;
-const BTN_HTML = '<button type="button">检查扩展更新</button>';
+const IGNORED_KEY = `extension_${EXT_NAME}_ignoredUpdate`;
+const AUTO_UPDATE_CFG = "auto_update";
+const OVERLAY_ID = "qunyou-updater-overlay";
 
-// 本机/开发用文件：不从仓库下载，也不会被更新删除（更新程序自己的目录也不能动）
 const SKIP_PREFIXES = ["tools/", ".git/", ".github/", ".ai-fix-backup/", ".vscode/", "node_modules/", "update_temp/", "update_backup/"];
 const SKIP_FILES = new Set(["README.md", ".gitignore", ".gitattributes"]);
 
-let running = false;
+const THEME = {
+	paperBg: "linear-gradient(165deg, #f8f5ed 0%, #eee7d8 100%)",
+	cardBg: "rgba(255, 253, 248, 0.82)",
+	cardBorder: "rgba(35, 107, 94, 0.22)",
+	ink: "#1c2d2d",
+	muted: "#5b6d6d",
+	teal: "#1f6f61",
+	tealSoft: "rgba(31, 111, 97, 0.11)",
+	seal: "#b63b2e",
+	sealSoft: "rgba(182, 59, 46, 0.10)",
+	amber: "#9c6514",
+	line: "rgba(28, 45, 45, 0.12)",
+	font: "KaiTi, '楷体', yuanli, sans-serif",
+	sans: "yuanli, 'Microsoft YaHei', sans-serif",
+};
 
-const esc = str => String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const isSkipPath = path => SKIP_FILES.has(path) || SKIP_PREFIXES.some(prefix => path.startsWith(prefix));
-const fmtMB = bytes => `${(bytes / 1048576).toFixed(1)}MB`;
-const encodePath = path => path.split("/").map(encodeURIComponent).join("/");
+let autoCheckedOnce = false;
 
-// 把按钮所在配置项渲染成「按钮 + 旁边百分比/状态文字」
-function setBusy(root, text, pctText) {
-	root.innerHTML = `<button type="button" disabled>${esc(text)}</button>` + (pctText == null ? "" : `<span style="margin-left:8px;font-weight:bold;">${esc(pctText)}</span>`);
+const esc = (str) =>
+	String(str ?? "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
+
+const isSkipPath = (path) => SKIP_FILES.has(path) || SKIP_PREFIXES.some((prefix) => path.startsWith(prefix));
+const fmtSize = (bytes) => {
+	const n = Number(bytes) || 0;
+	if (n < 1024) return `${n} B`;
+	if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+	return `${(n / 1048576).toFixed(2)} MB`;
+};
+const remoteURL = (source, path) => source.buildUrl(path, Date.now());
+
+function getSavedSource() {
+	const saved = lib.config?.[SOURCE_KEY];
+	return SOURCES.find((s) => s.name === saved) || SOURCES[0];
 }
 
-// 带超时的 fetch + 流式读取；connectTimeout 限制建立连接，idleTimeout 限制两次数据之间的最大间隔
+function saveSource(source) {
+	if (source && typeof game.saveConfig === "function") {
+		game.saveConfig(SOURCE_KEY, source.name);
+	}
+}
+
+export function getUpdateRowHtml(localTime = "") {
+	const timeChip = localTime
+		? `<span style="position:static;color:${THEME.muted};font-size:11px;font-family:${THEME.sans};margin-left:4px;">(${esc(localTime.slice(0, 10))})</span>`
+		: "";
+	return (
+		`<div style="position:static;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:3px 0;box-sizing:border-box;font-family:${THEME.sans};flex-wrap:nowrap;">` +
+		`<span style="position:static;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;">` +
+		`<span style="position:static;display:inline-block;padding:1px 5px;border-radius:3px;background:${THEME.seal};color:#fff8f0;font-size:11px;font-weight:bold;line-height:1.35;">手札</span>` +
+		`<span style="position:static;">在线更新${timeChip}</span>` +
+		`</span>` +
+		`<span style="position:static;display:inline-block;padding:2px 10px;border-radius:4px;background:${THEME.teal};border:1px solid rgba(255,255,255,0.22);color:#f7f4ec;font-size:12px;line-height:1.4;white-space:nowrap;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.22);">检查更新</span>` +
+		`</div>`
+	);
+}
+
 async function fetchStream(url, { connectTimeout = 12000, idleTimeout = 20000, onChunk } = {}) {
-	// phase 用于区分超时发生在建连阶段还是传输阶段，失败原因要具体到这一步
 	let phase = "连接";
-	const controller = new AbortController();
-	let timer = setTimeout(() => controller.abort(), connectTimeout);
-	const clearTimer = () => clearTimeout(timer);
-	const reason = err => {
-		if (controller.signal.aborted) return phase === "连接" ? "连接超时（服务器无响应）" : "下载中断（超过 20 秒没有收到新数据）";
+	const controller = typeof AbortController === "function" ? new AbortController() : null;
+	let timer = controller ? setTimeout(() => controller.abort(), connectTimeout) : null;
+	const clearTimer = () => {
+		if (timer) {
+			clearTimeout(timer);
+			timer = null;
+		}
+	};
+	const reason = (err) => {
+		if (controller?.signal?.aborted) {
+			return phase === "连接" ? "连接超时（服务器无响应）" : "下载中断（超过 20 秒未收到数据）";
+		}
 		if (err instanceof TypeError) return "网络连接失败（域名无法解析或被拦截）";
-		return err.message || String(err);
+		return err?.message || String(err);
 	};
 	try {
-		const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+		const res = await fetch(url, {
+			signal: controller ? controller.signal : undefined,
+			cache: "no-store",
+		});
 		phase = "读取";
-		if (!res.ok) throw new Error(`HTTP ${res.status}（${res.status === 404 ? "文件不存在" : res.status === 403 ? "被下载源拒绝" : "下载源返回错误"}）`);
+		if (!res.ok) {
+			throw new Error(`HTTP ${res.status}（${res.status === 404 ? "文件不存在" : res.status === 403 ? "被下载源拒绝" : "下载源返回错误"}）`);
+		}
 		if (!res.body) {
-			const buffer = await res.arrayBuffer();
-			return new Uint8Array(buffer);
+			const buf = new Uint8Array(await res.arrayBuffer());
+			if (onChunk) onChunk(buf.length);
+			return buf;
 		}
 		const reader = res.body.getReader();
 		const chunks = [];
 		let received = 0;
-		for (; ; ) {
+		for (;;) {
 			let chunk;
 			try {
 				chunk = await reader.read();
@@ -75,15 +152,13 @@ async function fetchStream(url, { connectTimeout = 12000, idleTimeout = 20000, o
 				throw new Error(reason(err));
 			}
 			clearTimer();
-			timer = setTimeout(() => controller.abort(), idleTimeout);
+			timer = controller ? setTimeout(() => controller.abort(), idleTimeout) : null;
 			if (chunk.done) break;
 			received += chunk.value.byteLength;
 			chunks.push(chunk.value);
 			if (onChunk) onChunk(received);
 		}
-		let total = 0;
-		for (const piece of chunks) total += piece.byteLength;
-		const result = new Uint8Array(total);
+		const result = new Uint8Array(received);
 		let offset = 0;
 		for (const piece of chunks) {
 			result.set(piece, offset);
@@ -97,66 +172,96 @@ async function fetchStream(url, { connectTimeout = 12000, idleTimeout = 20000, o
 	}
 }
 
-// 远程文件 URL（镜像前缀 + raw 地址，带时间戳防缓存）
-const remoteURL = (source, path) => `${source.prefix}${REPO_RAW}/${encodePath(path)}?t=${Date.now()}`;
+function assertNotHtmlPayload(path, bytes) {
+	if (/\.(js|mjs|json|txt|md|yml|yaml|css)$/i.test(path) && bytes.length > 0) {
+		const head = new TextDecoder("utf-8").decode(bytes.slice(0, 96)).trimStart().toLowerCase();
+		if (head.startsWith("<!doctype") || head.startsWith("<html")) {
+			throw new Error("返回内容为 HTML 错误页，而非目标文件");
+		}
+	}
+}
 
-// 下载单个文件；主源失败自动换下一个源重试，全部失败则汇总每个源的具体原因
+async function readLocalJson(relPath) {
+	try {
+		const text = await game.promises.readFileAsText(`${EXT_DIR}/${relPath}`);
+		const parsed = JSON.parse(text);
+		return parsed && typeof parsed === "object" ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+async function readLocalBaseline() {
+	const [manifest, info] = await Promise.all([readLocalJson(FILE_JSON), readLocalJson(INFO_JSON)]);
+	const validManifest =
+		manifest && typeof manifest.lastEditTime === "string" && Array.isArray(manifest.files) ? manifest : null;
+	return { manifest: validManifest, info };
+}
+
+async function probeSource(source) {
+	const data = await fetchStream(remoteURL(source, INFO_JSON), { connectTimeout: 10000 });
+	assertNotHtmlPayload(INFO_JSON, data);
+	let info;
+	try {
+		info = JSON.parse(new TextDecoder().decode(data));
+	} catch {
+		throw new Error("info.json 不是有效 JSON（可能被拦截页替换）");
+	}
+	if (!info || typeof info !== "object") throw new Error("info.json 内容无效");
+	return info;
+}
+
+async function fetchRemoteManifest(source) {
+	let data;
+	try {
+		data = await fetchStream(remoteURL(source, FILE_JSON), { connectTimeout: 15000 });
+	} catch (err) {
+		if (/404/.test(err.message)) {
+			throw new Error(`远端清单 ${FILE_JSON} 不存在：请确认已推送到 GitHub 且 Actions 已运行生成清单。（${err.message}）`);
+		}
+		throw err;
+	}
+	assertNotHtmlPayload(FILE_JSON, data);
+	let manifest;
+	try {
+		manifest = JSON.parse(new TextDecoder().decode(data));
+	} catch {
+		throw new Error("更新清单不是有效 JSON");
+	}
+	if (!manifest || typeof manifest.lastEditTime !== "string" || !Array.isArray(manifest.files)) {
+		throw new Error("更新清单格式无效（缺少 lastEditTime 或 files）");
+	}
+	return manifest;
+}
+
 async function downloadFile(path, onProgress, state) {
-	const order = [state.source, ...SOURCES.filter(item => item !== state.source)];
+	const order = [state.source, ...SOURCES.filter((item) => item !== state.source)];
 	const errors = [];
 	for (const candidate of order) {
 		try {
 			const data = await fetchStream(remoteURL(candidate, path), { onChunk: onProgress });
 			if (!data.length) throw new Error("下载内容为空");
+			assertNotHtmlPayload(path, data);
 			if (candidate !== state.source) {
 				state.source = candidate;
-				game.saveConfig(SOURCE_KEY, candidate.name);
+				saveSource(candidate);
 			}
 			return data;
 		} catch (err) {
 			errors.push(`${candidate.name}：${err.message}`);
 		}
 	}
-	throw new Error(`「${path}」在所有下载源均失败：\n${errors.join("\n")}`);
+	throw new Error(`「${path}」所有下载源均失败：\n${errors.join("\n")}`);
 }
 
-// 探测可用下载源（用 info.json 当探针），全部失败时抛出带明细的错误
-async function pickSource() {
-	const preferred = lib.config[SOURCE_KEY];
-	const order = preferred ? [...SOURCES.filter(item => item.name === preferred), ...SOURCES.filter(item => item.name !== preferred)] : SOURCES;
-	const errors = [];
-	for (const candidate of order) {
-		try {
-			const data = await fetchStream(remoteURL(candidate, INFO_JSON), { connectTimeout: 10000 });
-			const info = JSON.parse(new TextDecoder().decode(data));
-			if (!info || typeof info !== "object") throw new Error("info.json 内容无效");
-			return { source: candidate, info };
-		} catch (err) {
-			if (err instanceof SyntaxError) err.message = "响应不是有效的 JSON（可能被拦截页替换）";
-			errors.push(`${candidate.name}：${err.message}`);
-		}
-	}
-	throw new Error(`所有下载源均无法访问：\n${errors.join("\n")}`);
-}
-
-async function readLocalManifest() {
-	try {
-		const text = await game.promises.readFileAsText(`${EXT_DIR}/${FILE_JSON}`);
-		const manifest = JSON.parse(text);
-		if (manifest && typeof manifest.lastEditTime === "string" && Array.isArray(manifest.files)) return manifest;
-	} catch (err) { }
-	return null;
-}
-
-// 递归列出 baseDir 下的相对路径（跳过 update_temp 等目录）；目录不存在时视为空
 async function walkFiles(baseDir) {
 	const result = [];
-	const walk = async current => {
+	const walk = async (current) => {
 		let folders;
 		let files;
 		try {
 			[folders, files] = await game.promises.getFileList(current);
-		} catch (err) {
+		} catch {
 			return;
 		}
 		for (const file of files) result.push(`${current}/${file}`.slice(baseDir.length + 1));
@@ -170,182 +275,658 @@ async function walkFiles(baseDir) {
 	return result;
 }
 
-// readFile 返回经过 toExactArrayBuffer 的完整 ArrayBuffer，可直接交给 writeFile
-const copyFile = async (fromPath, toPath) => {
-	const data = await game.promises.readFile(fromPath);
-	await game.promises.writeFile(data, "./", toPath);
+async function writeSafeFile(baseDir, relPath, arrayBufferOrUint8) {
+	const norm = relPath.replace(/\\/g, "/").replace(/^\/+/, "");
+	const lastSlash = norm.lastIndexOf("/");
+	const subDir = lastSlash >= 0 ? norm.slice(0, lastSlash) : "";
+	const fileName = lastSlash >= 0 ? norm.slice(lastSlash + 1) : norm;
+	const targetDir = subDir ? `${baseDir}/${subDir}` : baseDir;
+	const fullPath = `${baseDir}/${norm}`;
+	if (typeof game.promises?.ensureDirectory === "function") {
+		await game.promises.ensureDirectory(targetDir);
+	}
+	if (lib.device && typeof game.promises?.removeFile === "function") {
+		try {
+			await game.promises.removeFile(fullPath);
+		} catch {}
+	}
+	const buf = arrayBufferOrUint8 instanceof Uint8Array ? arrayBufferOrUint8.buffer.slice(arrayBufferOrUint8.byteOffset, arrayBufferOrUint8.byteOffset + arrayBufferOrUint8.byteLength) : arrayBufferOrUint8;
+	await game.promises.writeFile(buf, targetDir, fileName);
+}
+
+const copyFile = async (fromDir, toDir, relPath) => {
+	const data = await game.promises.readFile(`${fromDir}/${relPath}`);
+	await writeSafeFile(toDir, relPath, data);
 };
 
-/**
- * 在扩展设置页执行在线更新。
- * @param { HTMLElement } root 配置项渲染容器（onclick 里的 this），进度百分比会显示在按钮旁边
- */
-export async function runExtensionUpdate(root) {
-	if (running) return;
-	running = true;
-	// 阶段标记 + 回滚所需记录
-	let stage = "准备";
-	let state = { source: null };
-	let needDownload = [];
-	let existedSet = new Set();
-	let backupCreated = false;
-	let touched = false;
-	try {
-		// 一、选源（同时取到 info.json 用于展示）
-		stage = "选择下载源";
-		setBusy(root, "正在选择下载源…");
-		const picked = await pickSource();
-		state.source = picked.source;
-		game.saveConfig(SOURCE_KEY, picked.source.name);
+export function computeDiffPlan(localManifest, remoteManifest, forceFull = false) {
+	const remoteTime = String(remoteManifest?.lastEditTime || "");
+	const remoteFiles = (remoteManifest?.files || []).filter((item) => item && !isSkipPath(item.path));
+	const manifestMap = new Map((remoteManifest?.files || []).map((item) => [item.path, item.size]));
+	const localFiles = localManifest?.files || [];
+	const localMap = new Map(localFiles.map((item) => [item.path, item.size]));
 
-		// 二、取远程清单
-		stage = "获取更新清单";
-		setBusy(root, "获取更新清单…");
-		let manifestData;
-		try {
-			manifestData = await fetchStream(remoteURL(state.source, FILE_JSON), { connectTimeout: 15000 });
-		} catch (err) {
-			if (/404/.test(err.message)) {
-				throw new Error(`更新清单 ${FILE_JSON} 不存在：请确认改动已推送到 GitHub，且仓库的 GitHub Actions 已成功运行过一次（自动生成 file.json）。\n原始错误：${err.message}`);
+	const mode = forceFull ? "full" : !localManifest ? "full" : localManifest.lastEditTime === remoteTime ? "same" : "diff";
+	const changedItems =
+		mode === "same"
+			? []
+			: mode === "diff"
+				? remoteFiles.filter((item) => localMap.get(item.path) !== item.size)
+				: remoteFiles;
+
+	const needDownload = changedItems.map((item) => item.path);
+	if (mode !== "same" && !needDownload.includes(INFO_JSON)) {
+		needDownload.push(INFO_JSON);
+	}
+	const deleteList =
+		mode === "same"
+			? []
+			: localFiles
+					.map((item) => item.path)
+					.filter((path) => !manifestMap.has(path) && !isSkipPath(path));
+
+	const added = [];
+	const modified = [];
+	for (const item of changedItems) {
+		if (!localManifest || !localMap.has(item.path)) added.push(item.path);
+		else modified.push(item.path);
+	}
+
+	const totalBytes = needDownload.reduce((sum, path) => sum + (manifestMap.get(path) || 0), 0);
+	return { mode, remoteTime, manifestMap, needDownload, deleteList, added, modified, totalBytes };
+}
+
+function summarizeCategories(paths) {
+	const groups = {
+		"脚本与技能 (src/)": [],
+		"武将与卡牌图 (image/)": [],
+		"语音资源 (audio/)": [],
+		"其它配置与资源": [],
+	};
+	for (const p of paths) {
+		if (p.startsWith("src/")) groups["脚本与技能 (src/)"].push(p);
+		else if (p.startsWith("image/")) groups["武将与卡牌图 (image/)"].push(p);
+		else if (p.startsWith("audio/")) groups["语音资源 (audio/)"].push(p);
+		else groups["其它配置与资源"].push(p);
+	}
+	return Object.entries(groups).filter(([, arr]) => arr.length > 0);
+}
+
+function makeActionBtn(text, kind = "secondary") {
+	const btn = document.createElement("button");
+	btn.type = "button";
+	btn.textContent = text;
+	const kinds = {
+		primary: `background:${THEME.teal};border:1px solid #175247;color:#fbf8f1;font-weight:bold;box-shadow:0 2px 6px rgba(31,111,97,0.28);`,
+		seal: `background:${THEME.seal};border:1px solid #8c2c22;color:#fff8f0;font-weight:bold;box-shadow:0 2px 6px rgba(182,59,46,0.26);`,
+		secondary: `background:rgba(28,45,45,0.06);border:1px solid rgba(28,45,45,0.18);color:${THEME.ink};`,
+	};
+	btn.style.cssText = [
+		"position:static",
+		"padding:7px 15px",
+		"border-radius:5px",
+		"font-size:13px",
+		"line-height:1.2",
+		"cursor:pointer",
+		`font-family:${THEME.sans}`,
+		"box-sizing:border-box",
+		kinds[kind] || kinds.secondary,
+	].join(";");
+	return btn;
+}
+
+const STEP_LABELS = ["选源探测", "清单比对", "增量下载", "备份安装"];
+
+function createHandscrollModal({ subtitle = "在线增量更新" } = {}) {
+	const old = document.getElementById(OVERLAY_ID);
+	if (old) old.remove();
+
+	const overlay = document.createElement("div");
+	overlay.id = OVERLAY_ID;
+	overlay.style.cssText = [
+		"position:fixed",
+		"inset:0",
+		"z-index:999999",
+		"display:flex",
+		"align-items:center",
+		"justify-content:center",
+		"padding:16px",
+		"background:rgba(14, 22, 22, 0.62)",
+		"backdrop-filter:blur(5px)",
+		"box-sizing:border-box",
+		`font-family:${THEME.sans}`,
+	].join(";");
+
+	const card = document.createElement("div");
+	card.style.cssText = [
+		"position:static",
+		"display:flex",
+		"flex-direction:column",
+		"width:min(490px, 94vw)",
+		"max-height:84vh",
+		"border-radius:10px",
+		`background:${THEME.paperBg}`,
+		`border:2px solid ${THEME.teal}`,
+		"box-shadow:0 16px 42px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255,255,255,0.65)",
+		`color:${THEME.ink}`,
+		"overflow:hidden",
+		"box-sizing:border-box",
+	].join(";");
+	card.addEventListener("click", (e) => e.stopPropagation());
+
+	const topBar = document.createElement("div");
+	topBar.style.cssText =
+		`position:static;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;background:rgba(31,111,97,0.08);border-bottom:1px solid ${THEME.line};flex-shrink:0;box-sizing:border-box;`;
+	topBar.innerHTML =
+		`<div style="position:static;display:flex;align-items:center;gap:10px;">` +
+		`<span style="position:static;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:5px;background:${THEME.seal};color:#fff8f0;font-family:${THEME.font};font-size:13px;font-weight:bold;letter-spacing:1px;box-shadow:0 2px 4px rgba(182,59,46,0.3);">群友</span>` +
+		`<div style="position:static;">` +
+		`<div style="position:static;font-family:${THEME.font};font-size:17px;font-weight:bold;color:${THEME.ink};line-height:1.2;">群友设计 · ${esc(subtitle)}</div>` +
+		`<div id="qunyou-upd-sub" style="position:static;font-size:11px;color:${THEME.muted};margin-top:2px;">GitCode 国内直连 · GitHub 镜像同步 · 增量回滚</div>` +
+		`</div>` +
+		`</div>` +
+		`<span id="qunyou-upd-close" style="position:static;cursor:pointer;font-size:20px;line-height:1;padding:2px 7px;border-radius:4px;color:${THEME.muted};user-select:none;">×</span>`;
+
+	const stepper = document.createElement("div");
+	stepper.style.cssText =
+		`position:static;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:9px 16px;border-bottom:1px solid ${THEME.line};background:rgba(255,255,255,0.36);flex-shrink:0;box-sizing:border-box;`;
+
+	const sourceBar = document.createElement("div");
+	sourceBar.style.cssText =
+		`position:static;display:flex;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid ${THEME.line};flex-wrap:wrap;flex-shrink:0;box-sizing:border-box;`;
+
+	const body = document.createElement("div");
+	body.style.cssText =
+		"position:static;flex:1;min-height:0;overflow-y:auto;padding:14px 16px;font-size:13px;line-height:1.6;box-sizing:border-box;";
+
+	const footer = document.createElement("div");
+	footer.style.cssText =
+		`position:static;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 16px;background:rgba(28,45,45,0.04);border-top:1px solid ${THEME.line};flex-shrink:0;box-sizing:border-box;`;
+
+	card.appendChild(topBar);
+	card.appendChild(stepper);
+	card.appendChild(sourceBar);
+	card.appendChild(body);
+	card.appendChild(footer);
+	overlay.appendChild(card);
+	(ui?.window || document.body).appendChild(overlay);
+
+	let busy = false;
+	const closeBtn = topBar.querySelector("#qunyou-upd-close");
+	const close = () => {
+		if (busy) return;
+		overlay.remove();
+	};
+	overlay.addEventListener("click", close);
+	if (closeBtn) closeBtn.addEventListener("click", close);
+
+	const setStep = (activeIdx, state = "active") => {
+		stepper.innerHTML = STEP_LABELS.map((label, idx) => {
+			let bg = "rgba(28,45,45,0.06)";
+			let color = THEME.muted;
+			let border = "transparent";
+			let prefix = `${idx + 1}.`;
+			if (idx < activeIdx || (idx === activeIdx && state === "done")) {
+				bg = THEME.tealSoft;
+				color = THEME.teal;
+				border = "rgba(31,111,97,0.32)";
+				prefix = "✓";
+			} else if (idx === activeIdx && state === "error") {
+				bg = THEME.sealSoft;
+				color = THEME.seal;
+				border = "rgba(182,59,46,0.38)";
+				prefix = "!";
+			} else if (idx === activeIdx) {
+				bg = THEME.teal;
+				color = "#fbf8f1";
+				border = THEME.teal;
 			}
-			throw err;
-		}
-		let manifest;
-		try {
-			manifest = JSON.parse(new TextDecoder().decode(manifestData));
-		} catch (err) {
-			throw new Error("更新清单不是有效 JSON（下载源可能返回了错误页）");
-		}
-		if (!manifest || typeof manifest.lastEditTime !== "string" || !Array.isArray(manifest.files)) {
-			throw new Error("更新清单格式不正确（缺少 lastEditTime 或 files）");
-		}
-		const remoteTime = manifest.lastEditTime;
-		const manifestFiles = manifest.files.filter(item => !isSkipPath(item.path));
-		const manifestMap = new Map(manifest.files.map(item => [item.path, item.size]));
+			return `<div style="position:static;text-align:center;padding:4px 4px;border-radius:4px;font-size:11px;font-weight:bold;background:${bg};color:${color};border:1px solid ${border};white-space:nowrap;">${prefix} ${label}</div>`;
+		}).join("");
+	};
 
-		// 三、与本地清单比对，确定下载模式
-		stage = "比对版本";
-		const localManifest = await readLocalManifest();
-		const localMap = new Map((localManifest ? localManifest.files : []).map(item => [item.path, item.size]));
-		let mode;
-		if (!localManifest) {
-			mode = "full";
-		} else if (localManifest.lastEditTime === remoteTime) {
-			if (!confirm(`当前扩展已是最新版本（更新时间：${remoteTime}）。\n\n是否强制重新下载安装？`)) {
-				root.innerHTML = BTN_HTML;
+	const setBusy = (v) => {
+		busy = Boolean(v);
+		if (closeBtn) closeBtn.style.opacity = busy ? "0.28" : "1";
+		sourceBar.style.pointerEvents = busy ? "none" : "auto";
+		sourceBar.style.opacity = busy ? "0.55" : "1";
+	};
+
+	setStep(0);
+	return { overlay, stepper, sourceBar, body, footer, close, setStep, setBusy, isBusy: () => busy };
+}
+
+function buildFilesPreviewHtml(plan) {
+	const list = [...plan.added.map((p) => ({ path: p, kind: "新增" })), ...plan.modified.map((p) => ({ path: p, kind: "更新" })), ...plan.deleteList.map((p) => ({ path: p, kind: "清理" }))];
+	if (!list.length) return "";
+	const cats = summarizeCategories(list.map((i) => i.path));
+	const kindMap = new Map(list.map((i) => [i.path, i.kind]));
+	const catHtml = cats
+		.map(([label, paths]) => {
+			const lines = paths
+				.slice(0, 40)
+				.map((p) => {
+					const k = kindMap.get(p);
+					const badgeColor = k === "清理" ? THEME.seal : k === "新增" ? THEME.teal : THEME.amber;
+					return `<div style="position:static;display:flex;gap:6px;font-size:11px;padding:1px 0;word-break:break-all;"><span style="position:static;color:${badgeColor};font-weight:bold;flex-shrink:0;">[${k}]</span><span style="position:static;color:${THEME.ink};">${esc(p)}</span></div>`;
+				})
+				.join("");
+			const more = paths.length > 40 ? `<div style="position:static;font-size:11px;color:${THEME.muted};">……其余 ${paths.length - 40} 个文件</div>` : "";
+			return `<div style="position:static;margin-top:6px;"><div style="position:static;font-size:11px;font-weight:bold;color:${THEME.teal};">${esc(label)} · ${paths.length} 项</div>${lines}${more}</div>`;
+		})
+		.join("");
+	return (
+		`<details style="position:static;margin-top:10px;padding:8px 10px;border-radius:6px;background:${THEME.cardBg};border:1px solid ${THEME.cardBorder};">` +
+		`<summary style="position:static;cursor:pointer;font-size:12px;font-weight:bold;color:${THEME.ink};user-select:none;">查看本次文件变更明细（共 ${list.length} 项）</summary>` +
+		`<div style="position:static;max-height:160px;overflow-y:auto;margin-top:6px;padding-top:4px;border-top:1px dashed ${THEME.line};">${catHtml}</div>` +
+		`</details>`
+	);
+}
+
+/**
+ * 打开「群友设计」宣纸青黛手札风在线热更新面板
+ */
+export async function openExtensionUpdater() {
+	const modal = createHandscrollModal({ subtitle: "在线更新" });
+	let activeSource = getSavedSource();
+	let checkSeq = 0;
+
+	const renderSources = () => {
+		modal.sourceBar.innerHTML = `<span style="position:static;font-size:11px;color:${THEME.muted};margin-right:2px;">镜像源：</span>`;
+		for (const src of SOURCES) {
+			const selected = src.name === activeSource.name;
+			const pill = document.createElement("button");
+			pill.type = "button";
+			pill.textContent = src.label;
+			pill.style.cssText = [
+				"position:static",
+				"padding:3px 9px",
+				"border-radius:4px",
+				"font-size:11px",
+				"cursor:pointer",
+				`font-family:${THEME.sans}`,
+				selected
+					? `background:${THEME.teal};border:1px solid ${THEME.teal};color:#fbf8f1;font-weight:bold;`
+					: `background:rgba(255,255,255,0.58);border:1px solid rgba(28,45,45,0.16);color:${THEME.muted};`,
+			].join(";");
+			pill.addEventListener("click", () => {
+				if (modal.isBusy() || src.name === activeSource.name) return;
+				activeSource = src;
+				saveSource(src);
+				renderSources();
+				runCheck(false);
+			});
+			modal.sourceBar.appendChild(pill);
+		}
+	};
+
+	const executeInstall = async (plan, remoteManifest, state) => {
+		modal.setBusy(true);
+		modal.setStep(2, "active");
+		modal.footer.innerHTML = "";
+		modal.body.innerHTML =
+			`<div id="qunyou-upd-stage" style="position:static;font-weight:bold;color:${THEME.teal};margin-bottom:8px;">准备增量下载…</div>` +
+			`<div style="position:static;width:100%;height:10px;border-radius:5px;background:rgba(28,45,45,0.10);overflow:hidden;border:1px solid rgba(28,45,45,0.12);">` +
+			`<div id="qunyou-upd-bar" style="position:static;width:0%;height:100%;background:linear-gradient(90deg,${THEME.teal},#3fa38e);transition:width 0.14s ease;"></div>` +
+			`</div>` +
+			`<div id="qunyou-upd-meta" style="position:static;display:flex;justify-content:space-between;font-size:11px;color:${THEME.muted};margin-top:6px;"><span>0 / ${plan.needDownload.length} 个文件</span><span>0%</span></div>` +
+			`<div id="qunyou-upd-file" style="position:static;margin-top:6px;padding:6px 8px;border-radius:4px;background:${THEME.cardBg};border:1px solid ${THEME.line};font-size:11px;color:${THEME.ink};word-break:break-all;">等待开始…</div>`;
+
+		const stageEl = modal.body.querySelector("#qunyou-upd-stage");
+		const barEl = modal.body.querySelector("#qunyou-upd-bar");
+		const metaEl = modal.body.querySelector("#qunyou-upd-meta");
+		const fileEl = modal.body.querySelector("#qunyou-upd-file");
+
+		let stage = "下载文件";
+		let existedSet = new Set();
+		let backupCreated = false;
+		let touched = false;
+		const { needDownload, deleteList, totalBytes, remoteTime } = plan;
+
+		try {
+			await game.promises.removeDir(TEMP_DIR).catch(() => {});
+			await game.promises.createDir(TEMP_DIR);
+
+			let completedFiles = 0;
+			let completedBytes = 0;
+			const inflightBytes = new Map();
+			const updateProgressUI = (currentPath) => {
+				let curTotal = completedBytes;
+				for (const b of inflightBytes.values()) curTotal += b;
+				const pct = totalBytes > 0 ? Math.min(99, Math.floor((curTotal / totalBytes) * 100)) : Math.round((completedFiles / Math.max(1, needDownload.length)) * 100);
+				if (stageEl) stageEl.textContent = `正在同步远端文件（${state.source.label}）…`;
+				if (barEl) barEl.style.width = `${pct}%`;
+				if (metaEl) {
+					metaEl.innerHTML = `<span>${completedFiles} / ${needDownload.length} 个文件 · ${fmtSize(curTotal)}</span><span>${pct}%</span>`;
+				}
+				if (fileEl && currentPath) fileEl.textContent = `正在下载：${currentPath}`;
+			};
+
+			const queue = needDownload.slice();
+			const worker = async () => {
+				while (queue.length) {
+					const relPath = queue.shift();
+					if (!relPath) break;
+					inflightBytes.set(relPath, 0);
+					const data = await downloadFile(
+						relPath,
+						(received) => {
+							inflightBytes.set(relPath, received);
+							updateProgressUI(relPath);
+						},
+						state
+					);
+					inflightBytes.delete(relPath);
+					completedBytes += data.length;
+					completedFiles++;
+					await writeSafeFile(TEMP_DIR, relPath, data);
+					updateProgressUI(relPath);
+				}
+			};
+			const concurrency = Math.min(4, Math.max(1, needDownload.length));
+			await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+			// 校验
+			stage = "校验下载内容";
+			modal.setStep(3, "active");
+			if (stageEl) stageEl.textContent = "正在校验下载文件完整性…";
+			if (fileEl) fileEl.textContent = `校验 ${INFO_JSON} 与入口 extension.js`;
+			const tempInfo = JSON.parse(await game.promises.readFileAsText(`${TEMP_DIR}/${INFO_JSON}`));
+			if (String(tempInfo.lastEditTime || "") !== remoteTime) {
+				throw new Error("info.json 版本时间不一致，下载内容与清单不匹配");
+			}
+			await game.promises.readFile(`${TEMP_DIR}/extension.js`);
+
+			// 备份
+			stage = "备份旧文件";
+			if (stageEl) stageEl.textContent = "正在备份待替换文件…";
+			await game.promises.removeDir(BACKUP_DIR).catch(() => {});
+			await game.promises.createDir(BACKUP_DIR);
+			backupCreated = true;
+			existedSet = new Set(await walkFiles(EXT_DIR));
+			const toBackup = [...new Set([...needDownload, FILE_JSON, INFO_JSON, ...deleteList])].filter((p) => existedSet.has(p));
+			for (const relPath of toBackup) {
+				await copyFile(EXT_DIR, BACKUP_DIR, relPath);
+			}
+
+			// 安装 + 清理废弃文件
+			stage = "安装新文件";
+			for (let i = 0; i < needDownload.length; i++) {
+				const relPath = needDownload[i];
+				const pct = Math.floor(((i + 1) / needDownload.length) * 100);
+				if (stageEl) stageEl.textContent = `正在写入扩展目录 (${i + 1}/${needDownload.length})…`;
+				if (barEl) barEl.style.width = `${pct}%`;
+				if (fileEl) fileEl.textContent = `安装：${relPath}`;
+				await copyFile(TEMP_DIR, EXT_DIR, relPath);
+				touched = true;
+			}
+			await writeSafeFile(EXT_DIR, FILE_JSON, new TextEncoder().encode(JSON.stringify(remoteManifest, null, "\t") + "\n"));
+			for (const relPath of deleteList) {
+				if (!existedSet.has(relPath)) continue;
+				await game.promises.removeFile(`${EXT_DIR}/${relPath}`).catch(() => {});
+				touched = true;
+			}
+
+			stage = "清理临时目录";
+			await game.promises.removeDir(TEMP_DIR).catch(() => {});
+			await game.promises.removeDir(BACKUP_DIR).catch(() => {});
+
+			modal.setStep(3, "done");
+			modal.setBusy(false);
+			renderSources();
+			if (stageEl) stageEl.textContent = `✓ 更新安装完成（${remoteTime}）`;
+			if (barEl) barEl.style.width = "100%";
+			if (metaEl) metaEl.innerHTML = `<span>已同步 ${needDownload.length} 项${deleteList.length ? ` · 清理 ${deleteList.length} 项` : ""}</span><span>100%</span>`;
+			if (fileEl) fileEl.textContent = `所用下载源：${state.source.label}。点击下方「立即重载生效」即可启用新版。`;
+
+			const laterBtn = makeActionBtn("稍后重启", "secondary");
+			laterBtn.addEventListener("click", modal.close);
+			const reloadBtn = makeActionBtn("立即重载生效", "primary");
+			reloadBtn.addEventListener("click", () => {
+				modal.close();
+				game.reload();
+			});
+			modal.footer.appendChild(laterBtn);
+			modal.footer.appendChild(reloadBtn);
+		} catch (err) {
+			console.error(`[${EXT_NAME} 更新] 阶段：${stage}`, err);
+			let rollbackMsg = "";
+			if (touched && backupCreated) {
+				try {
+					if (stageEl) stageEl.textContent = "更新失败，正在自动回滚…";
+					const backupFiles = await walkFiles(BACKUP_DIR);
+					for (const relPath of backupFiles) {
+						await copyFile(BACKUP_DIR, EXT_DIR, relPath);
+					}
+					for (const relPath of [...needDownload, FILE_JSON]) {
+						if (!existedSet.has(relPath)) {
+							await game.promises.removeFile(`${EXT_DIR}/${relPath}`).catch(() => {});
+						}
+					}
+					rollbackMsg = "已自动回滚到更新前状态。";
+				} catch (rbErr) {
+					console.error(`[${EXT_NAME} 更新] 回滚失败`, rbErr);
+					rollbackMsg = `自动回滚失败（${rbErr.message}），备份仍保留于 ${BACKUP_DIR}。`;
+				}
+			}
+			await game.promises.removeDir(TEMP_DIR).catch(() => {});
+			if (!rollbackMsg.includes("保留")) {
+				await game.promises.removeDir(BACKUP_DIR).catch(() => {});
+			}
+			modal.setStep(stage === "下载文件" ? 2 : 3, "error");
+			modal.setBusy(false);
+			if (stageEl) {
+				stageEl.style.color = THEME.seal;
+				stageEl.textContent = `✕ 更新失败（阶段：${stage}）`;
+			}
+			if (fileEl) {
+				fileEl.style.borderColor = "rgba(182,59,46,0.35)";
+				fileEl.style.background = THEME.sealSoft;
+				fileEl.innerHTML = `<div style="position:static;color:${THEME.seal};white-space:pre-wrap;">${esc(err.message)}</div>` + (rollbackMsg ? `<div style="position:static;margin-top:6px;color:${THEME.ink};font-weight:bold;">${esc(rollbackMsg)}</div>` : "");
+			}
+			const closeBtn = makeActionBtn("关闭", "secondary");
+			closeBtn.addEventListener("click", modal.close);
+			const retryBtn = makeActionBtn("重检更新", "seal");
+			retryBtn.addEventListener("click", runCheck);
+			modal.footer.appendChild(closeBtn);
+			modal.footer.appendChild(retryBtn);
+		}
+	};
+
+	const runCheck = async (autoFallback = false) => {
+		const mySeq = ++checkSeq;
+		modal.setStep(0, "active");
+		modal.footer.innerHTML = "";
+		const cancelBtn = makeActionBtn("关闭", "secondary");
+		cancelBtn.addEventListener("click", modal.close);
+		modal.footer.appendChild(cancelBtn);
+		modal.body.innerHTML =
+			`<div style="position:static;padding:24px 10px;text-align:center;">` +
+			`<div style="position:static;font-size:14px;font-weight:bold;color:${THEME.teal};">正在通过「${esc(activeSource.label)}」探测更新…</div>` +
+			`<div style="position:static;font-size:12px;color:${THEME.muted};margin-top:6px;">若当前源较慢，可直接在上方切换其余镜像源</div>` +
+			`</div>`;
+
+		try {
+			const order = autoFallback ? [activeSource, ...SOURCES.filter((s) => s !== activeSource)] : [activeSource];
+			let usedSource = null;
+			let remoteManifest = null;
+			let lastErr = null;
+			for (const candidate of order) {
+				try {
+					await probeSource(candidate);
+					if (mySeq !== checkSeq || !document.getElementById(OVERLAY_ID)) return;
+					if (candidate !== activeSource) {
+						activeSource = candidate;
+						saveSource(candidate);
+						renderSources();
+					}
+					modal.setStep(1, "active");
+					remoteManifest = await fetchRemoteManifest(candidate);
+					usedSource = candidate;
+					break;
+				} catch (err) {
+					lastErr = err;
+				}
+			}
+			if (!usedSource || !remoteManifest) {
+				throw lastErr || new Error("无法连接更新源");
+			}
+			if (mySeq !== checkSeq || !document.getElementById(OVERLAY_ID)) return;
+
+			const { manifest: localManifest, info: localInfo } = await readLocalBaseline();
+			if (mySeq !== checkSeq || !document.getElementById(OVERLAY_ID)) return;
+
+			const state = { source: usedSource };
+			const plan = computeDiffPlan(localManifest, remoteManifest, false);
+			const localTime = localManifest?.lastEditTime || localInfo?.lastEditTime || "暂无本地清单";
+
+			if (plan.mode === "same" || !plan.needDownload.length) {
+				modal.setStep(1, "done");
+				modal.body.innerHTML =
+					`<div style="position:static;padding:14px;border-radius:8px;background:${THEME.cardBg};border:1px solid ${THEME.cardBorder};text-align:center;">` +
+					`<div style="position:static;font-size:15px;font-weight:bold;color:${THEME.teal};">✓ 当前已是最新版本</div>` +
+					`<div style="position:static;font-size:12px;color:${THEME.muted};margin-top:6px;">版本时间：${esc(plan.remoteTime)}</div>` +
+					`<div style="position:static;font-size:11px;color:${THEME.muted};margin-top:2px;">下载源：${esc(activeSource.label)}</div>` +
+					`</div>`;
+
+				modal.footer.innerHTML = "";
+				const forceBtn = makeActionBtn("强制完整重装", "secondary");
+				forceBtn.addEventListener("click", () => {
+					const fullPlan = computeDiffPlan(localManifest, remoteManifest, true);
+					executeInstall(fullPlan, remoteManifest, state);
+				});
+				const okBtn = makeActionBtn("关闭", "primary");
+				okBtn.addEventListener("click", modal.close);
+				modal.footer.appendChild(forceBtn);
+				modal.footer.appendChild(okBtn);
 				return;
 			}
-			mode = "full";
-		} else {
-			mode = "diff";
-		}
-		needDownload = mode === "diff" ? manifestFiles.filter(item => localMap.get(item.path) !== item.size).map(item => item.path) : manifestFiles.map(item => item.path);
-		if (!needDownload.includes(INFO_JSON)) needDownload.push(INFO_JSON);
-		if (!needDownload.length) {
-			root.innerHTML = BTN_HTML;
-			alert("没有需要更新的文件。");
-			return;
-		}
-		const totalBytes = needDownload.reduce((sum, path) => sum + (manifestMap.get(path) || 0), 0);
-		const modeText = !localManifest
-			? `首次使用在线更新，将完整下载扩展文件（${needDownload.length} 个，约 ${fmtMB(totalBytes)}）。`
-			: mode === "diff"
-				? `检测到仓库更新（${remoteTime}，本地：${localManifest.lastEditTime}）。\n将下载 ${needDownload.length} 个有变化的文件（约 ${fmtMB(totalBytes)}）。`
-				: `将重新下载全部扩展文件（${needDownload.length} 个，约 ${fmtMB(totalBytes)}）。`;
-		if (!confirm(`${modeText}\n\n更新完成后会自动重启游戏。\n当前使用的下载源：${state.source.name}。\n\n是否继续？`)) {
-			root.innerHTML = BTN_HTML;
-			return;
-		}
 
-		// 四、逐文件下载到 update_temp，按字节显示总进度百分比
-		stage = "下载文件";
-		await game.promises.removeDir(TEMP_DIR).catch(() => { });
-		await game.promises.createDir(TEMP_DIR);
-		let doneBytes = 0;
-		for (let i = 0; i < needDownload.length; i++) {
-			const path = needDownload[i];
-			const data = await downloadFile(path, received => {
-				const bytes = doneBytes + received;
-				const pct = totalBytes ? Math.min(99, Math.floor(bytes / totalBytes * 100)) : null;
-				setBusy(root, `下载更新 ${i + 1}/${needDownload.length}（${state.source.name}）`, pct == null ? fmtMB(bytes) : `${pct}%`);
-			}, state);
-			doneBytes += data.length;
-			await game.promises.writeFile(data.buffer, "./", `${TEMP_DIR}/${path}`);
-		}
+			const modeBadge =
+				plan.mode === "full"
+					? `<span style="position:static;padding:2px 7px;border-radius:3px;background:${THEME.seal};color:#fff8f0;font-size:11px;font-weight:bold;">首次完整同步</span>`
+					: `<span style="position:static;padding:2px 7px;border-radius:3px;background:${THEME.teal};color:#fbf8f1;font-size:11px;font-weight:bold;">增量差异更新</span>`;
 
-		// 五、校验临时目录
-		stage = "校验下载内容";
-		setBusy(root, "校验下载内容…");
-		const tempInfo = JSON.parse(await game.promises.readFileAsText(`${TEMP_DIR}/${INFO_JSON}`));
-		if (String(tempInfo.lastEditTime || "") !== remoteTime) throw new Error("info.json 校验不一致，下载内容与清单不匹配");
-		await game.promises.readFile(`${TEMP_DIR}/extension.js`);
+			modal.body.innerHTML =
+				`<div style="position:static;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:10px 12px;border-radius:7px;background:${THEME.cardBg};border:1px solid ${THEME.cardBorder};">` +
+				`<div style="position:static;"><div style="position:static;font-size:11px;color:${THEME.muted};">本地版本</div><div style="position:static;font-size:12px;font-weight:bold;color:${THEME.ink};margin-top:2px;">${esc(localTime)}</div></div>` +
+				`<span style="position:static;font-size:16px;color:${THEME.teal};font-weight:bold;">→</span>` +
+				`<div style="position:static;text-align:right;"><div style="position:static;font-size:11px;color:${THEME.muted};">远端最新</div><div style="position:static;font-size:12px;font-weight:bold;color:${THEME.teal};margin-top:2px;">${esc(plan.remoteTime)}</div></div>` +
+				`</div>` +
+				`<div style="position:static;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:10px;padding:8px 10px;border-radius:6px;background:rgba(28,45,45,0.04);font-size:12px;">` +
+				`<span style="position:static;">${modeBadge}</span>` +
+				`<span style="position:static;color:${THEME.ink};">同步 <b style="position:static;color:${THEME.seal};">${plan.needDownload.length}</b> 项（约 <b>${fmtSize(plan.totalBytes)}</b>）${plan.deleteList.length ? ` · 清理 <b>${plan.deleteList.length}</b> 项` : ""}</span>` +
+				`</div>` +
+				buildFilesPreviewHtml(plan);
 
-		// 六、备份将被覆盖/删除的现有文件
-		stage = "备份旧文件";
-		setBusy(root, "备份旧文件…");
-		await game.promises.removeDir(BACKUP_DIR).catch(() => { });
-		await game.promises.createDir(BACKUP_DIR);
-		backupCreated = true;
-		existedSet = new Set(await walkFiles(EXT_DIR));
-		const deleteSet = new Set((localManifest ? localManifest.files : []).map(item => item.path).filter(path => !manifestMap.has(path) && !isSkipPath(path)));
-		// info.json / file.json 也要备份，回滚后版本基线才不会错乱
-		const toBackup = [...new Set([...needDownload, FILE_JSON, INFO_JSON, ...deleteSet])].filter(path => existedSet.has(path));
-		for (const path of toBackup) {
-			await copyFile(`${EXT_DIR}/${path}`, `${BACKUP_DIR}/${path}`);
-		}
+			modal.footer.innerHTML = "";
+			const laterBtn = makeActionBtn("暂不更新", "secondary");
+			laterBtn.addEventListener("click", modal.close);
+			const startBtn = makeActionBtn("立即开始更新", "primary");
+			startBtn.addEventListener("click", () => executeInstall(plan, remoteManifest, state));
+			modal.footer.appendChild(laterBtn);
+			modal.footer.appendChild(startBtn);
+		} catch (err) {
+			if (mySeq !== checkSeq || !document.getElementById(OVERLAY_ID)) return;
+			modal.setStep(1, "error");
+			modal.body.innerHTML =
+				`<div style="position:static;padding:12px;border-radius:7px;background:${THEME.sealSoft};border:1px solid rgba(182,59,46,0.34);">` +
+				`<div style="position:static;font-weight:bold;color:${THEME.seal};margin-bottom:4px;">连接「${esc(activeSource.label)}」失败</div>` +
+				`<div style="position:static;font-size:12px;color:${THEME.ink};white-space:pre-wrap;">${esc(err.message)}</div>` +
+				`</div>` +
+				`<div style="position:static;margin-top:8px;font-size:11px;color:${THEME.muted};">请点击上方其它镜像源直接切换重检。</div>`;
 
-		// 七、安装：从临时目录复制到扩展目录，删除仓库已移除的文件
-		stage = "安装新文件";
-		for (let i = 0; i < needDownload.length; i++) {
-			const path = needDownload[i];
-			setBusy(root, `安装新文件 ${i + 1}/${needDownload.length}`, `${Math.floor((i + 1) / needDownload.length * 100)}%`);
-			await copyFile(`${TEMP_DIR}/${path}`, `${EXT_DIR}/${path}`);
-			touched = true;
+			modal.footer.innerHTML = "";
+			const closeBtn = makeActionBtn("关闭", "secondary");
+			closeBtn.addEventListener("click", modal.close);
+			const nextIdx = (SOURCES.findIndex((s) => s.name === activeSource.name) + 1) % SOURCES.length;
+			const nextSrc = SOURCES[nextIdx];
+			const switchBtn = makeActionBtn(`改用 ${nextSrc.label}`, "seal");
+			switchBtn.addEventListener("click", () => {
+				activeSource = nextSrc;
+				saveSource(nextSrc);
+				renderSources();
+				runCheck();
+			});
+			modal.footer.appendChild(closeBtn);
+			modal.footer.appendChild(switchBtn);
 		}
-		// file.json 用清单原文写入，保证与远程清单完全一致
-		await game.promises.writeFile(new TextEncoder().encode(JSON.stringify(manifest, null, "\t") + "\n").buffer, "./", `${EXT_DIR}/${FILE_JSON}`);
-		for (const path of deleteSet) {
-			if (!existedSet.has(path)) continue;
-			await game.promises.removeFile(`${EXT_DIR}/${path}`).catch(() => { });
-			touched = true;
-		}
+	};
 
-		// 八、清理并重启
-		stage = "清理临时文件";
-		setBusy(root, "清理临时文件…");
-		await game.promises.removeDir(TEMP_DIR).catch(() => { });
-		await game.promises.removeDir(BACKUP_DIR).catch(() => { });
-		setBusy(root, "更新完成，正在重启…", "100%");
-		await game.promises.alert(`扩展更新完成！\n\n当前版本更新时间：${remoteTime}\n使用的下载源：${state.source.name}\n\n即将重启游戏。`);
-		game.reload();
-	} catch (err) {
-		console.error(`[${EXT_NAME} 更新] 阶段：${stage}`, err);
-		// 已动过本地文件则尝试回滚：恢复备份 + 删除新装文件
-		let rollbackMessage = "";
-		if (touched && backupCreated) {
-			stage = "回滚";
+	renderSources();
+	await runCheck(true);
+}
+
+/**
+ * 兼容旧入口调用
+ */
+export async function runExtensionUpdate() {
+	return openExtensionUpdater();
+}
+
+/**
+ * 进游戏后台静默检测更新：仅当存在有效远端新版且未被忽略时，弹出宣纸青黛风提醒卡片
+ */
+export async function autoCheckExtensionUpdate() {
+	if (typeof window === "undefined" || autoCheckedOnce) return;
+	autoCheckedOnce = true;
+	if (lib.config?.[`extension_${EXT_NAME}_${AUTO_UPDATE_CFG}`] === false) return;
+	if (document.getElementById(OVERLAY_ID)) return;
+
+	try {
+		const { manifest: localManifest, info: localInfo } = await readLocalBaseline();
+		const localTime = localManifest?.lastEditTime || localInfo?.lastEditTime;
+		if (!localTime) return;
+
+		const preferred = getSavedSource();
+		const order = [preferred, ...SOURCES.filter((s) => s !== preferred)];
+		let usedSource = null;
+		let remoteManifest = null;
+		for (const candidate of order) {
 			try {
-				setBusy(root, "更新失败，正在回滚…");
-				const backupFiles = await walkFiles(BACKUP_DIR);
-				for (const path of backupFiles) {
-					await copyFile(`${BACKUP_DIR}/${path}`, `${EXT_DIR}/${path}`);
-				}
-				for (const path of [...needDownload, FILE_JSON]) {
-					if (existedSet.has(path)) continue;
-					await game.promises.removeFile(`${EXT_DIR}/${path}`).catch(() => { });
-				}
-				rollbackMessage = "已回滚到更新前的状态。";
-			} catch (rollbackErr) {
-				console.error(`[${EXT_NAME} 更新] 回滚失败`, rollbackErr);
-				rollbackMessage = `回滚失败：${rollbackErr.message}\n备份目录 ${BACKUP_DIR} 已保留，可手动恢复。`;
-			}
+				await probeSource(candidate);
+				remoteManifest = await fetchRemoteManifest(candidate);
+				usedSource = candidate;
+				break;
+			} catch {}
 		}
-		await game.promises.removeDir(TEMP_DIR).catch(() => { });
-		if (!rollbackMessage.includes("保留")) await game.promises.removeDir(BACKUP_DIR).catch(() => { });
-		root.innerHTML = BTN_HTML;
-		const sourceText = state.source ? `\n\n使用的下载源：${state.source.name}` : "";
-		alert(`【${EXT_NAME}】更新失败（阶段：${stage}）\n\n${err.message}${sourceText}\n\n${rollbackMessage}`);
-	} finally {
-		running = false;
-	}
+		if (!usedSource || !remoteManifest) return;
+
+		const plan = computeDiffPlan(localManifest, remoteManifest, false);
+		if (plan.remoteTime === localTime || !plan.needDownload.length) return;
+		if (lib.config?.[IGNORED_KEY] === plan.remoteTime) return;
+		if (document.getElementById(OVERLAY_ID)) return;
+
+		const modal = createHandscrollModal({ subtitle: "发现新版本" });
+		modal.sourceBar.style.display = "none";
+		modal.setStep(1, "done");
+		modal.body.innerHTML =
+			`<div style="position:static;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:10px 12px;border-radius:7px;background:${THEME.cardBg};border:1px solid ${THEME.cardBorder};">` +
+			`<div style="position:static;"><div style="position:static;font-size:11px;color:${THEME.muted};">本地版本</div><div style="position:static;font-size:12px;font-weight:bold;margin-top:2px;">${esc(localTime)}</div></div>` +
+			`<span style="position:static;font-size:16px;color:${THEME.teal};font-weight:bold;">→</span>` +
+			`<div style="position:static;text-align:right;"><div style="position:static;font-size:11px;color:${THEME.muted};">远端最新</div><div style="position:static;font-size:12px;font-weight:bold;color:${THEME.teal};margin-top:2px;">${esc(plan.remoteTime)}</div></div>` +
+			`</div>` +
+			`<div style="position:static;margin-top:10px;font-size:12px;color:${THEME.ink};">检测到可同步变更 <b style="position:static;color:${THEME.seal};">${plan.needDownload.length}</b> 项（约 <b>${fmtSize(plan.totalBytes)}</b>） · 源：${esc(usedSource.label)}</div>` +
+			buildFilesPreviewHtml(plan);
+
+		const ignoreBtn = makeActionBtn("忽略此版", "secondary");
+		ignoreBtn.addEventListener("click", () => {
+			if (typeof game.saveConfig === "function") {
+				game.saveConfig(IGNORED_KEY, plan.remoteTime);
+			}
+			modal.close();
+		});
+		const laterBtn = makeActionBtn("稍后再说", "secondary");
+		laterBtn.addEventListener("click", modal.close);
+		const goBtn = makeActionBtn("前往更新", "primary");
+		goBtn.addEventListener("click", () => {
+			saveSource(usedSource);
+			modal.close();
+			openExtensionUpdater();
+		});
+
+		modal.footer.appendChild(ignoreBtn);
+		modal.footer.appendChild(laterBtn);
+		modal.footer.appendChild(goBtn);
+	} catch {}
 }
