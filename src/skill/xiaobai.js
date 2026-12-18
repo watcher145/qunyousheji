@@ -490,13 +490,43 @@ function xiaobaiXuanchengTrickNames(player) {
 	return lib.inpile.filter((name) => {
 		const info = lib.card[name];
 		if (!info || info.type != "trick" || info.notarget) return false;
-		const select = get.select(info.selectTarget);
+		const vcard = new lib.element.VCard({ name, isCard: true });
+		const rawSelect = typeof info.selectTarget == "function" ? info.selectTarget(vcard, player) : info.selectTarget;
+		const select = get.select(rawSelect);
 		if (select[0] == 1 && select[1] == 1) return true;
 		if (select[1] != -1 || typeof info.filterTarget != "function") return false;
 		// selectTarget 为 -1：只要 filterTarget 还允许「自己以外」的人，就是多目标牌
-		const vcard = new lib.element.VCard({ name, isCard: true });
 		return !game.hasPlayer((current) => current != player && info.filterTarget(vcard, player, current));
 	});
+}
+
+function xiaobaiXuanchengTrickUsable(player, name, evt) {
+	if (!player || !name) return false;
+	const vcard = get.autoViewAs({ name, isCard: true }, "unsure");
+	if (evt && typeof evt.filterCard == "function" && !evt.filterCard(vcard, player, evt)) return false;
+	return game.hasPlayer(
+		(current) =>
+			player.canUse(vcard, current, true, evt) &&
+			(!evt || typeof evt.filterTarget != "function" || evt.filterTarget(vcard, player, current)),
+	);
+}
+
+function xiaobaiShashiIsResponded(useEvt, player) {
+	if (!useEvt || !useEvt.card) return false;
+	let hit = false;
+	(function walk(evt) {
+		if (!evt || hit) return;
+		for (const child of evt.childEvents || []) {
+			if ((child.name == "useCard" || child.name == "respond") && child.player != player) {
+				if (Array.isArray(child.respondTo) && child.respondTo[0] == player && child.respondTo[1] == useEvt.card) {
+					hit = true;
+					return;
+				}
+			}
+			walk(child);
+		}
+	})(useEvt);
+	return hit;
 }
 
 async function xiaobaiTiaoxinFlow(player, target) {
@@ -2034,6 +2064,8 @@ lib.xiaobaiZhuanyuFlow = xiaobaiZhuanyuFlow;
 lib.xiaobaiKenyanMatch = xiaobaiKenyanMatch;
 lib.xiaobaiDiefengCan = xiaobaiDiefengCan;
 lib.xiaobaiXuanchengTrickNames = xiaobaiXuanchengTrickNames;
+lib.xiaobaiXuanchengTrickUsable = xiaobaiXuanchengTrickUsable;
+lib.xiaobaiShashiIsResponded = xiaobaiShashiIsResponded;
 lib.xiaobaiBoyiDo = xiaobaiBoyiDo;
 lib.xiaobaiJiudianUsedNames = xiaobaiJiudianUsedNames;
 lib.xiaobaiShilangDestroyed = xiaobaiShilangDestroyed;
@@ -12589,13 +12621,51 @@ xiaobai_shanzi: {
 // 杀噬：连招技（牌+牌+牌）
 xiaobai_shashi: {
 	audio: 2,
+	comboSkill: true,
+	locked: false,
 	mark: true,
 	marktext: "噬",
+	init(player) {
+		if (!Array.isArray(player.storage.xiaobai_shashi_conditions)) {
+			player.storage.xiaobai_shashi_conditions = ["all", "all", "all"];
+		}
+		if (typeof player.storage.xiaobai_shashi_progress != "number") player.storage.xiaobai_shashi_progress = 0;
+		if (!Array.isArray(player.storage.xiaobai_shashi_cards)) player.storage.xiaobai_shashi_cards = [];
+		if (typeof player.storage.xiaobai_shashi_responded != "number") player.storage.xiaobai_shashi_responded = 0;
+		player.updateMarks("xiaobai_shashi");
+	},
+	onremove(player) {
+		delete player.storage.xiaobai_shashi_conditions;
+		delete player.storage.xiaobai_shashi_progress;
+		delete player.storage.xiaobai_shashi_cards;
+		delete player.storage.xiaobai_shashi_responded;
+	},
+	mod: {
+		aiOrder(player, card, num) {
+			if (typeof card !== "object") return;
+			const conditions = player.storage.xiaobai_shashi_conditions || ["all", "all", "all"];
+			const progress = player.storage.xiaobai_shashi_progress || 0;
+			if (progress <= 0 || progress >= 3) return;
+			const expected = conditions[progress];
+			if (expected == "all" || expected == get.type(card, player)) {
+				return num + 1.5;
+			}
+		},
+	},
 	intro: {
+		markcount(storage, player) {
+			return String(player?.storage?.xiaobai_shashi_responded || 0);
+		},
 		content(storage, player) {
 			const conditions = player.storage.xiaobai_shashi_conditions || ["all", "all", "all"];
+			const progress = player.storage.xiaobai_shashi_progress || 0;
+			const responded = player.storage.xiaobai_shashi_responded || 0;
 			const names = { basic: "基本", trick: "锦囊", equip: "装备", all: "任意" };
-			return "当前连招条件：" + conditions.map((t) => names[t] || t).join("+") + "+（进度：" + (player.storage.xiaobai_shashi_progress || 0) + "/3）";
+			const list = conditions.map((t, idx) => {
+				const label = names[t] || t;
+				return idx == progress ? `<span class="bluetext">${label}</span>` : label;
+			});
+			return `当前连招条件：${list.join(" + ")}（进度：${progress}/3，已响应：${responded}）`;
 		},
 	},
 	group: ["xiaobai_shashi_record", "xiaobai_shashi_draw", "xiaobai_shashi_reset"],
@@ -12605,12 +12675,13 @@ xiaobai_shashi: {
 		},
 	},
 	subSkill: {
-		// 连招进度跟踪
+		// 连招进度跟踪 + 统计每张牌是否被响应
 		record: {
 			charlotte: true,
 			sub: true,
 			trigger: { player: "useCardAfter" },
 			forced: true,
+			firstDo: true,
 			popup: false,
 			silent: true,
 			filter(event, player) {
@@ -12618,23 +12689,32 @@ xiaobai_shashi: {
 			},
 			content(event, trigger, player) {
 				const kind = get.type(trigger.card, player);
-				let conditions = player.storage.xiaobai_shashi_conditions || ["all", "all", "all"];
+				if (!["basic", "trick", "equip"].includes(kind)) return;
+				const conditions = player.storage.xiaobai_shashi_conditions || ["all", "all", "all"];
 				let progress = player.storage.xiaobai_shashi_progress || 0;
 				let cards = player.storage.xiaobai_shashi_cards || [];
+				let responded = player.storage.xiaobai_shashi_responded || 0;
 				const expected = conditions[progress];
 				if (progress >= 3 || (expected != "all" && expected != kind)) {
-					progress = 0;
-					cards = [];
+					// 连招中断：清空进度并返回第一步（不把打断连招的这张牌直接计为下一轮第一步，与聚澜/挟民一致）
+					if (progress > 0) {
+						player.storage.xiaobai_shashi_progress = 0;
+						player.storage.xiaobai_shashi_cards = [];
+						player.storage.xiaobai_shashi_responded = 0;
+						player.updateMarks("xiaobai_shashi");
+					}
+					return;
 				}
 				progress++;
 				cards.push(kind);
+				if (lib.xiaobaiShashiIsResponded(trigger, player)) responded++;
 				player.storage.xiaobai_shashi_progress = progress;
 				player.storage.xiaobai_shashi_cards = cards;
-				if (progress == 1) player.storage.xiaobai_shashi_responded = 0;
+				player.storage.xiaobai_shashi_responded = responded;
 				player.updateMarks("xiaobai_shashi");
 			},
 		},
-		// 三张用完：摸X张（X=被响应数）并将条件改为这三张牌的类别
+		// 三张用完：摸X张（X=被响应的牌数）并将条件改为这三张牌的类别
 		draw: {
 			audio: "xiaobai_shashi",
 			charlotte: true,
@@ -12647,28 +12727,28 @@ xiaobai_shashi: {
 			},
 			async content(event, trigger, player) {
 				const responded = player.storage.xiaobai_shashi_responded || 0;
+				const cards = (player.storage.xiaobai_shashi_cards || []).slice(0);
 				if (responded > 0) {
 					const go = await player
 						.chooseBool("杀噬：是否摸" + get.cnNumber(responded) + "张牌？")
-						.set("ai", () => 1)
+						.set("ai", () => true)
 						.forResult();
 					if (go?.bool) {
 						player.logSkill("xiaobai_shashi");
 						await player.draw(responded);
 					}
 				}
-				const cards = player.storage.xiaobai_shashi_cards || [];
 				if (cards.length == 3) {
-					player.storage.xiaobai_shashi_conditions = cards.slice(0);
-					player.updateMarks("xiaobai_shashi");
+					player.storage.xiaobai_shashi_conditions = cards;
 					game.log(player, "将〖杀噬〗的连招条件依次改为这三张牌的类别");
 				}
 				player.storage.xiaobai_shashi_progress = 0;
 				player.storage.xiaobai_shashi_cards = [];
 				player.storage.xiaobai_shashi_responded = 0;
+				player.updateMarks("xiaobai_shashi");
 			},
 		},
-		// 造成伤害令其他角色进入濒死后：重置
+		// 造成伤害令其他角色进入濒死后：只重置连招条件，不重置当前连招进度与已响应计数
 		reset: {
 			charlotte: true,
 			sub: true,
@@ -12679,15 +12759,12 @@ xiaobai_shashi: {
 			filter(event, player) {
 				if (event.player == player) return false;
 				const damage = event.getParent("damage");
-				return damage && damage.source == player && player.isIn();
+				return damage?.name === "damage" && damage.source == player && player.isIn();
 			},
 			content(event, trigger, player) {
 				player.storage.xiaobai_shashi_conditions = ["all", "all", "all"];
-				player.storage.xiaobai_shashi_progress = 0;
-				player.storage.xiaobai_shashi_cards = [];
-				player.storage.xiaobai_shashi_responded = 0;
 				player.updateMarks("xiaobai_shashi");
-				game.log(player, "重置了", "#g【杀噬】");
+				game.log(player, "重置了", "#g【杀噬】", "的连招条件");
 			},
 		},
 	},
@@ -14568,10 +14645,30 @@ xiaobai_weidang: {
 	enable: "phaseUse",
 	filter(event, player) {
 		const suits = player.storage.xiaobai_weidang_suits || [];
-		return player.countCards("he", (card) => !suits.includes(get.suit(card, player))) >= 2;
+		if (player.countCards("he", (card) => !suits.includes(get.suit(card, player))) < 2) return false;
+		// 必须有「真的能打出点东西」的目标：否则选了目标 content 里 names 为空直接 return，
+		// 牌没重铸、花色没记 ⇒ filter 仍为真 ⇒ AI 反复选同一个技能（无限发动，用户实锤：邀弈③把目标全封时）
+		return game.hasPlayer((current) => lib.skill.xiaobai_weidang.filterTarget(null, player, current));
 	},
 	filterTarget(card, player, target) {
-		return target != player && target.isIn();
+		if (target == player || !target.isIn()) return false;
+		return lib.skill.xiaobai_weidang.canUseName(player, target, "tao") || lib.skill.xiaobai_weidang.canUseName(player, target, "juedou");
+	},
+	// 某个牌名此刻能否对该目标「视为使用」：
+	//   · 决斗：走 canUse（距离 / 次数 / 所有 mod，含邀弈③的 targetEnabled）
+	//   · 桃：巍荡的「给目标回血」特例（桃自身 filterTarget 只认自己，不能直接用 canUse），
+	//     所以只查「目标受伤」+ playerEnabled/targetEnabled 的 mod（邀弈③ 同样限制桃）
+	canUseName(player, target, name) {
+		const vcard = get.autoViewAs({ name, isCard: true }, []);
+		if (name == "juedou") {
+			return player.canUse(vcard, target);
+		}
+		if (!target.isDamaged()) return false;
+		const pe = game.checkMod(vcard, player, target, "unchanged", "playerEnabled", player);
+		if (pe !== "unchanged") return Boolean(pe);
+		const te = game.checkMod(vcard, player, target, "unchanged", "targetEnabled", target);
+		if (te !== "unchanged") return Boolean(te);
+		return true;
 	},
 	selectTarget: 1,
 	// ⚠️ 本引擎 enable:"phaseUse" 的链上没有 cost 执行点：确认（选目标→确定）直接
@@ -14582,7 +14679,9 @@ xiaobai_weidang: {
 		const target = event.targets[0];
 		const suits = player.storage.xiaobai_weidang_suits || [];
 		const res = await player
-			.chooseCard("he", "巍荡：选择两张牌重铸（花色不能是本回合进入过弃牌堆的花色）", 2, (card) => !suits.includes(get.suit(card, player)))
+			// forced：技能已经发动（filter 保证至少有两张可选），这里不能再取消——
+			// 否则 AI 的 ai 回调判负 → chooseCard 取消 → 什么都没发生 → 再选一次，同样会无限循环
+			.chooseCard("he", "巍荡：选择两张牌重铸（花色不能是本回合进入过弃牌堆的花色）", 2, (card) => !suits.includes(get.suit(card, player)), true)
 			.set("ai", (card) => 5 - get.value(card))
 			.forResult();
 		if (!res?.bool || !res.cards || res.cards.length < 2) return;
@@ -14591,8 +14690,9 @@ xiaobai_weidang: {
 		// 常规限制——不能用 canUse（tao 的 filterTarget 对别人恒 false，会把桃全筛掉），
 		// 核心条件就是目标受伤；【决斗】无此特例，走常规 canUse 尊重其他 mod
 		const names = [];
-		if (target.isDamaged()) names.push("tao");
-		if (player.canUse(get.autoViewAs({ name: "juedou", isCard: true }, []), target)) names.push("juedou");
+		const skill = lib.skill.xiaobai_weidang;
+		if (skill.canUseName(player, target, "tao")) names.push("tao");
+		if (skill.canUseName(player, target, "juedou")) names.push("juedou");
 		if (!names.length) return;
 		let name;
 		if (names.length == 1) {
@@ -14694,8 +14794,14 @@ xiaobai_weidang: {
 			player: 1,
 			// 友方受伤目标=喂桃收益；否则按对目标用【决斗】的期望（敌正友负）
 			target(player, target) {
-				if (get.attitude(player, target) > 0 && target.isDamaged()) return get.recoverEffect(target, player, player);
-				return get.effect(target, { name: "juedou", isCard: true }, player, player);
+				const skill = lib.skill.xiaobai_weidang;
+				const canTao = skill.canUseName(player, target, "tao");
+				const canJue = skill.canUseName(player, target, "juedou");
+				// 两个牌名都用不了（如邀弈③封了同转换技状态的目标）⇒ 0 分，AI 不会再选它
+				if (!canTao && !canJue) return 0;
+				if (get.attitude(player, target) > 0 && canTao) return get.recoverEffect(target, player, player);
+				if (canJue) return get.effect(target, { name: "juedou", isCard: true }, player, player);
+				return get.recoverEffect(target, player, player);
 			},
 		},
 	},
@@ -15796,6 +15902,17 @@ xiaobai_xuancheng: {
 	audio: 2,
 	mark: true,
 	marktext: "尘",
+	onremove(player) {
+		delete player.storage.xiaobai_xuancheng_mode;
+		delete player.storage.xiaobai_xuancheng_picked;
+		player.removeSkill("xiaobai_xuancheng_mode");
+		player.removeSkill("xiaobai_xuancheng_self");
+		game.countPlayer((current) => {
+			if (current.storage?.xiaobai_xuancheng_owner == player) {
+				current.removeSkill("xiaobai_xuancheng_o");
+			}
+		});
+	},
 	intro: {
 		content(storage, player) {
 			const mode = player.storage.xiaobai_xuancheng_mode || 0;
@@ -15820,11 +15937,11 @@ xiaobai_xuancheng: {
 			// 所以这里只决定「本阶段起手用哪一面」。
 			.set("ai", () => {
 				const me = get.player();
-				const hasSha = me.countCards("h", (card) => card.name == "sha") > 0;
+				const hasSha = me.countCards("h", (card) => get.name(card, me) == "sha") > 0;
 				// 模式一的补牌/拆牌素材：把【杀】当成这些锦囊用
-				const buildUp = ["wuzhong", "shunshou", "guohe"].filter((name) => me.hasUseTarget({ name, isCard: true }, null, false));
+				const buildUp = ["wuzhong", "shunshou", "guohe"].filter((name) => lib.xiaobaiXuanchengTrickUsable(me, name));
 				// 模式二的输出条件：手里有非基本牌，且攻击范围内有敌人
-				const nonBasic = me.countCards("h", (card) => lib.card[card.name]?.type != "basic");
+				const nonBasic = me.countCards("h", (card) => get.type(card, null, false) != "basic");
 				const canHit = game.hasPlayer((current) => current != me && current.isIn() && get.attitude(me, current) < 0 && me.inRange(current));
 				if (hasSha && buildUp.length) return "模式一"; // 有杀 + 有补牌锦囊 → 先养
 				if (nonBasic > 0 && canHit) return "模式二"; // 养不动 → 直接输出
@@ -15835,14 +15952,16 @@ xiaobai_xuancheng: {
 		event.result = { bool: true, cost_data: { mode: ctrl.control == "模式一" ? 1 : 2 } };
 	},
 	async content(event, trigger, player) {
-		player.logSkill("xiaobai_xuancheng");
 		player.storage.xiaobai_xuancheng_mode = event.cost_data.mode;
 		player.addTempSkill("xiaobai_xuancheng_mode", "phaseAfter");
 		// 自己侧：模式1 把【杀】当单目标普通锦囊 / 模式2 把非基本手牌当无次数限制的【杀】
 		player.addTempSkill("xiaobai_xuancheng_self", "phaseAfter");
 		// 全场侧：其他角色把【闪】当【无懈可击】/ 把非基本手牌当【闪】
 		game.countPlayer((current) => {
-			if (current != player) current.addTempSkill("xiaobai_xuancheng_o", "phaseAfter");
+			if (current != player) {
+				current.storage.xiaobai_xuancheng_owner = player;
+				current.addTempSkill("xiaobai_xuancheng_o", "phaseAfter");
+			}
 		});
 	},
 	group: ["xiaobai_xuancheng_switch", "xiaobai_xuancheng_mode_holder"],
@@ -15854,6 +15973,10 @@ xiaobai_xuancheng: {
 			mark: true,
 			marktext: "旋",
 			intro: { content(storage, player) { return (player.storage.xiaobai_xuancheng_mode || 0) == 1 ? "模式一生效中" : "模式二生效中"; } },
+			onremove(player) {
+				delete player.storage.xiaobai_xuancheng_mode;
+				player.updateMarks("xiaobai_xuancheng");
+			},
 		},
 		// 获得牌或造成伤害时改为另一项
 		switch: {
@@ -15864,17 +15987,18 @@ xiaobai_xuancheng: {
 			popup: false,
 			silent: true,
 			filter(event, player) {
+				if (!player.hasSkill("xiaobai_xuancheng_mode")) return false;
 				const mode = player.storage.xiaobai_xuancheng_mode || 0;
 				if (mode == 0) return false;
 				if (event.name == "gain") return event.player == player;
 				if (event.name == "damage") return true;
-				// loseAsync：从他人处获得牌
-				const l = event.getl?.(player);
-				return Boolean(l && (l.hs || []).length && event.getg?.(player)?.length);
+				// loseAsync：本角色实际获得牌（顺手牵羊 / gainPlayerCard / 分牌等）
+				return Boolean(event.getg?.(player)?.length);
 			},
 			content(event, trigger, player) {
 				player.storage.xiaobai_xuancheng_mode = player.storage.xiaobai_xuancheng_mode == 1 ? 2 : 1;
 				player.updateMarks("xiaobai_xuancheng_mode");
+				player.updateMarks("xiaobai_xuancheng");
 				game.log(player, "的〖旋尘〗切换为模式" + player.storage.xiaobai_xuancheng_mode);
 			},
 		},
@@ -15900,16 +16024,60 @@ xiaobai_xuancheng: {
 },
 // === 旋尘 ===
 // 旋尘全场侧：其他角色的【闪】→【无懈可击】（模式1）/ 非基本手牌→【闪】（模式2）
-//
-// 「强制视为」= 争绝式 mod.cardname（sanshe.js:14343-14347、onlyOL.js:14252-14258）：
-// 牌名直接被改掉，没有「要不要转」的选择，也没有 chooseButton 转化流程。
-// 代价同样成立：这张牌不能再当它原来的牌名使用（模式1的【闪】不再能当【闪】）。
-// 之前这里是 chooseToUse + chooseButton 的转化写法（可选、且原牌仍可用），与描述的「视为」不符。
 xiaobai_xuancheng_o: {
 	charlotte: true,
+	onremove(player) {
+		delete player.storage.xiaobai_xuancheng_owner;
+	},
+	onChooseToUse(event) {
+		if (event.type !== "wuxie" || event.isMine?.() || event.player?.isOnline?.()) return;
+		const player = event.player;
+		if (!player?.isIn()) return;
+		const storedOwner = player.storage?.xiaobai_xuancheng_owner;
+		const owner =
+			storedOwner?.isIn() && storedOwner.hasSkill("xiaobai_xuancheng_mode")
+				? storedOwner
+				: game.findPlayer((current) => current != player && current.hasSkill("xiaobai_xuancheng") && current.hasSkill("xiaobai_xuancheng_mode"));
+		if (!owner?.isIn() || (owner.storage.xiaobai_xuancheng_mode || 0) != 1) return;
+		if (event._xiaobaiXuanchengWuxieWrapped) return;
+		event._xiaobaiXuanchengWuxieWrapped = true;
+		const origAi1 = event.ai1;
+		const evtmap = event.info_map?._source || event.info_map;
+		const state = event.state || evtmap?.state || 1;
+		event.ai1 = function (card) {
+			const base = typeof origAi1 == "function" ? origAi1.apply(this, arguments) : 0;
+			const isTempWuxie = card && card.name === "shan";
+			if (!isTempWuxie) return base || 0;
+			if (typeof base === "number" && base > 0) return base + 0.5;
+			// 模式一的【闪】→【无懈】在切模式或回合结束后即失效，只要能阻挡明确负收益/敌方关键牌就积极使用
+			if (!evtmap || evtmap.isJudge) return base || 0;
+			const source = evtmap.player;
+			const card3 = evtmap.card;
+			if (!card3 || !source) return base || 0;
+			let netEff = 0;
+			if (get.info(card3)?.multitarget && Array.isArray(evtmap.targets)) {
+				for (const t of evtmap.targets) {
+					if (t?.isIn()) netEff += get.effect(t, card3, source, player);
+				}
+				netEff = -netEff * state;
+			} else if (evtmap.target?.isIn()) {
+				if (Math.abs(get.attitude(player, evtmap.target)) < 1.5) return base || 0;
+				netEff = -get.effect(evtmap.target, card3, source, player) * state;
+			} else {
+				if (Math.abs(get.attitude(player, source)) < 1.5) return base || 0;
+				netEff = -get.attitude(player, source) * state;
+			}
+			if (state > 0 && get.attitude(player, source) > 0 && netEff < 2) return base || 0;
+			return netEff >= 1 ? netEff : (base || 0);
+		};
+	},
 	mod: {
 		cardname(card, player) {
-			const owner = game.findPlayer((current) => current.hasSkill("xiaobai_xuancheng"));
+			const storedOwner = player.storage?.xiaobai_xuancheng_owner;
+			const owner =
+				storedOwner?.isIn() && storedOwner.hasSkill("xiaobai_xuancheng_mode")
+					? storedOwner
+					: game.findPlayer((current) => current != player && current.hasSkill("xiaobai_xuancheng") && current.hasSkill("xiaobai_xuancheng_mode"));
 			if (!owner?.isIn()) return;
 			const mode = owner.storage.xiaobai_xuancheng_mode || 0;
 			if (!mode) return;
@@ -15921,30 +16089,23 @@ xiaobai_xuancheng_o: {
 				return;
 			}
 			// 模式2：非基本手牌 → 【闪】
-			if (lib.card[card.name]?.type == "basic") return;
+			if (get.type(card, null, false) == "basic") return;
 			return "shan";
 		},
 	},
 },
 // === 旋尘 ===
 // 旋尘转化·自己侧（模式1：杀当单目标普通锦囊用；模式2：非基本手牌当无次数限制的杀用）
-// ⚠️ 不能叫 xiaobai_xuancheng_o：本扩展里 `_o` 专指「其他角色侧/全局挂载」
-//    （见 xiaobai_xiancu_o / xiaobai_ziyi_o / xiaobai_zhenyi_o），
-//    而全场侧那套（本文件下方 xiaobai_xuancheng_o）才是 `_o`。
-//    历史上两处都叫 xiaobai_xuancheng_o → 后定义覆盖前定义 → 自己侧整段失效。
 xiaobai_xuancheng_self: {
 	charlotte: true,
 	// ============ 模式二：非基本手牌「强制视为」无次数限制的【杀】 ============
-	// 争绝式 mod.cardname（sanshe.js:14343-14347 / onlyOL.js:14252-14258）：
-	// 直接改牌名，不走 chooseButton 转化 —— 玩家没有「要不要转」的选择，牌名就是【杀】。
-	// 代价也随之成立：这张牌不能再当它原来的牌名使用。
 	mod: {
 		cardname(card, player) {
 			if ((player.storage.xiaobai_xuancheng_mode || 0) != 2) return;
 			// 只对**实体手牌**生效：vcard 的牌名已由引擎给出，再改会打架
 			if (get.itemtype(card) != "card") return;
 			if (get.position(card) != "h") return;
-			if (lib.card[card.name]?.type == "basic") return;
+			if (get.type(card, null, false) == "basic") return;
 			return "sha";
 		},
 		// 「无次数限制」：只对**被转化的那张**（底牌非基本）放开，真【杀】仍按正常次数
@@ -15952,42 +16113,44 @@ xiaobai_xuancheng_self: {
 			if ((player.storage.xiaobai_xuancheng_mode || 0) != 2) return;
 			const real = (get.itemtype(card) == "vcard" && card.cards?.[0]) || card;
 			if (get.itemtype(real) != "card") return;
-			if (lib.card[real.name]?.type == "basic") return;
+			if (get.type(real, null, false) == "basic") return;
 			if (get.position(real) != "h") return;
 			return Infinity;
 		},
 		// ============ 模式一：【杀】强制视为单目标普通锦囊 ============
-		// 「强制」= 模式一里【杀】不能再当【杀】正常使用（连响应窗口也不行）。
-		// 挑龙同款手法（sanshe.js:10361-10370 用 cardEnabled 封锁被转化的牌名）。
+		// 仅禁用牌名本身就是 "sha" 的手牌【杀】；不能拆开已转化成单目标锦囊的 vcard.cards[0] 连坐禁掉！
 		cardEnabled(card, player) {
 			if ((player.storage.xiaobai_xuancheng_mode || 0) != 1) return;
+			if (card?.name != "sha") return;
 			const real = (get.itemtype(card) == "vcard" && card.cards?.[0]) || card;
-			if (get.itemtype(real) != "card") return;
-			if (real.name != "sha") return;
+			if (get.itemtype(real) != "card" || real.name != "sha") return;
+			if (get.position(real) != "h") return;
+			return false;
+		},
+		cardRespondable(card, player) {
+			if ((player.storage.xiaobai_xuancheng_mode || 0) != 1) return;
+			if (card?.name != "sha") return;
+			const real = (get.itemtype(card) == "vcard" && card.cards?.[0]) || card;
+			if (get.itemtype(real) != "card" || real.name != "sha") return;
 			if (get.position(real) != "h") return;
 			return false;
 		},
 	},
-	// ============ 模式一的多牌名部分：只能走挑龙式「仅可当作…使用」 ============
-	// 「视为任意单目标普通锦囊牌」的牌名不唯一，mod.cardname 只能返回单个名字，
-	// 所以这里保留 chooseButton 转化：先选牌名，再把【杀】当该牌使用。
-	enable: ["chooseToUse", "phaseUse"],
-	// 预检：模式一下「杀可当锦囊」引擎扫不到（杀被 cardEnabled 封了），
-	// 用 hiddenCard 声明这些锦囊名可被印出，无懈/借刀等窗口才评估得到。
+	// ============ 模式一的多牌名转化：杀 → 任意单目标普通锦囊牌 ============
+	enable: "chooseToUse",
 	hiddenCard(player, name) {
 		if ((player.storage.xiaobai_xuancheng_mode || 0) != 1) return false;
 		if (!lib.xiaobaiXuanchengTrickNames(player).includes(name)) return false;
-		return player.countCards("h", (card) => card.name == "sha") > 0;
+		return player.countCards("h", (card) => get.name(card, player) == "sha") > 0;
 	},
 	filter(event, player) {
 		if ((player.storage.xiaobai_xuancheng_mode || 0) != 1) return false;
 		if (!player.isIn()) return false;
 		if (event.skill == "xiaobai_xuancheng_self" || event._skill == "xiaobai_xuancheng_self") return true;
-		if (player.countCards("h", (card) => card.name == "sha") == 0) return false;
-		// 至少有一个「单目标普通锦囊」在当前窗口可用，否则不亮技能（避免空按钮）
-		return lib.xiaobaiXuanchengTrickNames(player).some((name) =>
-			Boolean(event.filterCard?.(get.autoViewAs({ name, isCard: true }, "unsure"), player, event)),
-		);
+		if (typeof event.filterCard != "function") return false;
+		if (player.countCards("h", (card) => get.name(card, player) == "sha") == 0) return false;
+		// 至少有一个「单目标普通锦囊」在当前窗口可用且存在合法目标
+		return lib.xiaobaiXuanchengTrickNames(player).some((name) => lib.xiaobaiXuanchengTrickUsable(player, name, event));
 	},
 	chooseButton: {
 		dialog(event, player) {
@@ -15995,29 +16158,28 @@ xiaobai_xuancheng_self: {
 			const list = names.map((name) => [get.type(name), "", name]);
 			return ui.create.dialog("旋尘：将一张【杀】当作单目标普通锦囊牌使用", [list, "vcard"]);
 		},
-		// 只列当前窗口真能用的锦囊（同挑龙 sanshe.js:10382-10398）：
-		// 否则会出现「点了某锦囊却没有合法目标」的空按钮。
 		filter(button, player) {
 			const evt = _status.event.getParent();
-			const name = button.link[2];
-			if (!evt || typeof evt.filterCard != "function") return true;
-			return Boolean(evt.filterCard(get.autoViewAs({ name, isCard: true }, "unsure"), player, evt));
+			return lib.xiaobaiXuanchengTrickUsable(player, button.link[2], evt);
 		},
 		check(button) {
-			return get.player().getUseValue(get.autoViewAs({ name: button.link[2] }, null, true));
+			return get.player().getUseValue(get.autoViewAs({ name: button.link[2], isCard: true }, "unsure"));
 		},
 		backup(links, player) {
 			const name = links[0][2];
-			// useSkill 兜底（见下方 content）要靠它还原选中的牌面
 			player.storage.xiaobai_xuancheng_picked = name;
 			return {
 				audio: "xiaobai_xuancheng",
 				filterCard(card, player2) {
-					return card.name == "sha" && get.position(card) == "h";
+					return get.name(card, player2) == "sha" && get.position(card) == "h";
 				},
 				selectCard: 1,
 				position: "h",
 				viewAs: { name, isCard: true, storage: { xiaobai_xuancheng: true } },
+				filterOk: () => true,
+				check(card) {
+					return 6 - get.value(card);
+				},
 				precontent(event, trigger, player) {
 					delete player.storage.xiaobai_xuancheng_picked;
 					player.logSkill("xiaobai_xuancheng");
@@ -16028,23 +16190,37 @@ xiaobai_xuancheng_self: {
 			return "旋尘：将一张【杀】当作【" + get.translation(links[0][2]) + "】使用";
 		},
 	},
-	// useSkill 兜底：chooseToUse 收尾若结果缺 card 会改走 useResult→player.useSkill（content.js:7373），
-	// 而 useSkill 无条件读取 info.content 建技能事件（content.js:9924）；缺 content 会留下无 content 的事件，
-	// 运行到 gameEvent.js:232 报 this.content is not a function（父事件正是 useSkill）。
-	// 正常走 chooseButton.backup 的 precontent，不会到这里；这里只补一条等价结算路径。
 	async content(event, trigger, player) {
 		const picked = player.storage.xiaobai_xuancheng_picked;
 		delete player.storage.xiaobai_xuancheng_picked;
 		if (!picked) return;
 		const cards = (event.cards || []).filter((card) => ["h", "d", "s"].includes(get.position(card, true)));
 		if (!cards.length) return;
-		// 转化：底牌要真正作为这【杀】的牌参与使用（同迭锋的坑）
 		await player.useCard(get.autoViewAs({ name: picked, isCard: true, storage: { xiaobai_xuancheng: true } }, cards), cards, event.targets || []);
 	},
 	ai: {
-		order: 5,
+		order() {
+			const player = get.player();
+			if (!player || (player.storage.xiaobai_xuancheng_mode || 0) != 1) return 4.5;
+			let maxOrder = 4.5;
+			for (const name of lib.xiaobaiXuanchengTrickNames(player)) {
+				const vcard = get.autoViewAs({ name, isCard: true }, "unsure");
+				if (player.hasUseTarget(vcard, true, false) && player.getUseValue(vcard) > 0) {
+					maxOrder = Math.max(maxOrder, get.order(vcard, player) || 0);
+				}
+			}
+			return maxOrder;
+		},
 		result: {
-			player: 1,
+			player(player) {
+				if (!player || (player.storage.xiaobai_xuancheng_mode || 0) != 1) return 0;
+				const evt = _status.event;
+				const usable = lib.xiaobaiXuanchengTrickNames(player).some((name) => {
+					if (!lib.xiaobaiXuanchengTrickUsable(player, name, evt)) return false;
+					return player.getUseValue(get.autoViewAs({ name, isCard: true }, "unsure")) > 0;
+				});
+				return usable ? 1 : 0;
+			},
 		},
 	},
 },
@@ -20628,6 +20804,557 @@ xiaobai_zuocui: {
 		},
 	},
 },
+
+// === 潜翊 ===
+// 出牌阶段开始时，你可视为使用一张无视距离的【推心置腹】，且可额外交给目标任意张牌。
+// 若其手牌数因此变为全场最多，你与其各摸一张牌，且其下个出牌阶段开始时亦可以对你发动“潜翊”。
+// 实现参照 3D17J004 李恢·推己（threed_tuiji）：**不重写牌的 content**，而是把「额外交牌」合并进
+//   【推心置腹】自己的结算 —— 钩住它内层的 chooseToGiveBegin（card/yongjian.js:143
+//   `player.chooseToGive(target, num, ...)`），把「恰好交 num 张」的选择上限放开成「num 至任意张」。
+//   · 标记挂在**虚拟牌**的 storage 上（get.autoViewAs 会带进 VCard），防泄漏又无需玩家 storage；
+//   · useCard 本身（含无懈可击窗口）原样不动 ⇒ 无懈窗口自然保留；
+//   · 「无视距离」：走 useCard 的 nodistance 选项（content.js:2260：event.nodistance ? false : null
+//     ⇒ canUse 不查 targetInRange）。
+//#noname-kit-begin skill:xiaobai_qianyi
+	xiaobai_qianyi: {
+		audio: 2,
+		group: ["xiaobai_qianyi_tuix"],
+		trigger: { player: "phaseUseBegin" },
+		filter(event, player) {
+			return (
+				player.isIn() &&
+				game.hasPlayer((c) => c != player && c.isIn() && player.canUse({ name: "tuixinzhifu", isCard: true }, c, false, false))
+			);
+		},
+		async cost(event, trigger, player) {
+			event.result = await player
+				.chooseTarget(
+					"潜翊：是否视为对一名其他角色使用一张无视距离的【推心置腹】？",
+					(card, me, target) => target != me && target.isIn() && me.canUse({ name: "tuixinzhifu", isCard: true }, target, false, false),
+				)
+				.set("ai", (target) => {
+					const me = get.player();
+					if (get.attitude(me, target) <= 0) return -1;
+					return 1 + target.countCards("h") * 0.1;
+				})
+				.forResult();
+		},
+		async content(event, trigger, player) {
+			const target = event.targets[0];
+			if (!target?.isIn()) return;
+			const wasMax = target.isMaxHandcard();
+			const beforeH = target.countCards("h");
+			const viewAs = { name: "tuixinzhifu", isCard: true, storage: { xiaobai_qianyi_merge: true } };
+			const vcard = get.autoViewAs(viewAs);
+			const useEvt = player.useCard({ card: vcard, cards: [], targets: [target], nodistance: true, skill: "xiaobai_qianyi" });
+			await useEvt;
+			if (!player.isIn() || !target.isIn()) return;
+			if (useEvt?.excluded?.includes(target)) return;
+			if (!target.isMaxHandcard() || (wasMax && target.countCards("h") <= beforeH)) return;
+			await player.draw();
+			if (target.isIn()) await target.draw();
+			if (target.isIn()) {
+				target.storage.xiaobai_qianyi_owner = player;
+				target.addTempSkill("xiaobai_qianyi_back", { player: "phaseUseAfter" });
+			}
+		},
+		subSkill: {
+			tuix: {
+				charlotte: true,
+				silent: true,
+				trigger: { global: "chooseToGiveBegin" },
+				filter(event, player) {
+					if (event.player !== player) return false;
+					const card = event.getParent("tuixinzhifu");
+					return card?.name === "tuixinzhifu" && card.card?.storage?.xiaobai_qianyi_merge === true;
+				},
+				content: async (event, trigger, player) => {
+					const raw = trigger.selectCard;
+					const min = Array.isArray(raw) ? raw[0] : typeof raw == "number" ? raw : 1;
+					const max = Math.max(trigger.player.countCards(trigger.position || "he"), min);
+					trigger.selectCard = [min, max];
+					trigger.prompt = `潜翊：交给${get.translation(trigger.target)}${get.cnNumber(min)}至任意张牌`;
+					const baseAi = typeof trigger.ai === "function" ? trigger.ai : (card) => -get.value(card);
+					trigger.ai = (card, cards) => (ui.selected.cards.length >= min ? -1 : baseAi(card, cards));
+				},
+			},
+			back: {
+				charlotte: true,
+				group: ["xiaobai_qianyi_tuix"],
+				trigger: { player: "phaseUseBegin" },
+				onremove(player) {
+					delete player.storage.xiaobai_qianyi_owner;
+				},
+				filter(event, player) {
+					const owner = player.storage.xiaobai_qianyi_owner;
+					return Boolean(owner?.isIn?.() && owner !== player && player.canUse({ name: "tuixinzhifu", isCard: true }, owner, false, false));
+				},
+				async cost(event, trigger, player) {
+					const owner = player.storage.xiaobai_qianyi_owner;
+					if (!owner?.isIn()) {
+						event.result = { bool: false };
+						return;
+					}
+					const res = await player
+						.chooseBool(`潜翊：是否对${get.translation(owner)}发动“潜翊”（视为使用无视距离的【推心置腹】）？`)
+						.set("owner", owner)
+						.set("ai", () => {
+							const { player: me, owner: target } = get.event();
+							return get.attitude(me, target) > 0;
+						})
+						.forResult();
+					if (res?.bool) {
+						event.result = { bool: true, targets: [owner] };
+					}
+				},
+				async content(event, trigger, player) {
+					const owner = event.targets?.[0] || player.storage.xiaobai_qianyi_owner;
+					player.addTempSkill("xiaobai_qianyi_tuix", "useCardAfter");
+					delete player.storage.xiaobai_qianyi_owner;
+					player.removeSkill("xiaobai_qianyi_back");
+					if (!owner?.isIn()) return;
+					const wasMax = owner.isMaxHandcard();
+					const beforeH = owner.countCards("h");
+					const viewAs = { name: "tuixinzhifu", isCard: true, storage: { xiaobai_qianyi_merge: true } };
+					const vcard = get.autoViewAs(viewAs);
+					const useEvt = player.useCard({ card: vcard, cards: [], targets: [owner], nodistance: true, skill: "xiaobai_qianyi" });
+					await useEvt;
+					if (!player.isIn() || !owner.isIn()) return;
+					if (useEvt?.excluded?.includes(owner)) return;
+					if (!owner.isMaxHandcard() || (wasMax && owner.countCards("h") <= beforeH)) return;
+					await player.draw();
+					if (owner.isIn()) await owner.draw();
+					if (owner.isIn() && !owner.hasSkill("xiaobai_qianyi")) {
+						owner.storage.xiaobai_qianyi_owner = player;
+						owner.addTempSkill("xiaobai_qianyi_back", { player: "phaseUseAfter" });
+					}
+				},
+			},
+		},
+	},
+//#noname-kit-end skill:xiaobai_qianyi
+
+// === 肆傲 ===
+// 当你使用基本牌或普通锦囊牌时，你可以令此牌额外结算一次，
+// 然后此牌结算后，你令一名手牌数为全场最多的角色弃置一张牌，
+// 若其因此弃置了伤害牌，你失去1点体力且此技能本回合失效。
+// 「额外结算」的通用闸门：get.tag(card, "norepeat") 的牌不可额外结算（同礼 jsrg.js:4285 / sixiang.js:1454
+//   `check: !get.tag(event.card, "norepeat")`）—— 无懈等牌带 norepeat 标签。
+//#noname-kit-begin skill:xiaobai_siao
+	xiaobai_siao: {
+		audio: 2,
+		trigger: { player: "useCard" },
+		filter(event, player) {
+			if (!player.isIn()) return false;
+			if (event.card.name === "wuxie") return false;
+			const type2 = get.type2(event.card, false);
+			if (type2 !== "basic" && type2 !== "trick") return false;
+			if (get.type(event.card, false) === "delay") return false;
+			if (get.tag(event.card, "norepeat")) return false;
+			return true;
+		},
+		async cost(event, trigger, player) {
+			const res = await player
+				.chooseBool(get.prompt("xiaobai_siao"), "令" + get.translation(trigger.card) + "额外结算一次")
+				.set("ai", () => {
+					const evt = get.event().getTrigger();
+					const me = get.player();
+					if (!evt?.targets?.length) return 1;
+					const sum = evt.targets.reduce((acc, t) => acc + get.effect(t, evt.card, me, me), 0);
+					return sum > 0;
+				})
+				.forResult();
+			if (res?.bool) event.result = { bool: true };
+		},
+		async content(event, trigger, player) {
+			trigger.effectCount += 1;
+			game.log(player, "令", trigger.card, "额外结算一次");
+			player
+				.when({ player: "useCardAfter" })
+				.filter((evt) => evt === trigger)
+				.step(async (event2, trigger2, player2) => {
+					if (!player2.isIn()) return;
+					const candidates = game.filterPlayer((cur) => cur.isIn() && cur.countCards("he") > 0 && cur.isMaxHandcard());
+					if (!candidates.length) return;
+					const res = await player2
+						.chooseTarget("肆傲：令一名手牌数为全场最多的角色弃置一张牌", true, (card, me, target) => candidates.includes(target))
+						.set("ai", (target) => (candidates.includes(target) ? -get.attitude(player2, target) + 10 : -1))
+						.forResult();
+					const target = res?.targets?.[0];
+					if (!target?.isIn()) return;
+					const discardRes = await target
+						.chooseToDiscard("he", true, "肆傲：请弃置一张牌")
+						.set("ai", (card) => -get.value(card, target))
+						.forResult();
+					if (!discardRes?.bool || !discardRes.cards?.length) return;
+					if (discardRes.cards.some((card) => get.is.damageCard(card))) {
+						await player2.loseHp(1);
+						player2.tempBanSkill("xiaobai_siao", "phaseAfter");
+						game.log(player2, "因此失去了1点体力，且", "#g【肆傲】", "本回合失效");
+					}
+				});
+		},
+	},
+//#noname-kit-end skill:xiaobai_siao
+//#noname-kit-begin skill:xiaobai_kuangwei
+	xiaobai_kuangwei: {
+		audio: 2,
+		// 同步并记录本回合攻击范围进出快照（不写进 filter，避免 filter 产生副作用）
+		syncRange(player, reset) {
+			if (!player?.isIn()) return;
+			if (reset) {
+				player.storage.xiaobai_kuangwei_snap = {};
+				player.storage.xiaobai_kuangwei_entered = [];
+				player.storage.xiaobai_kuangwei_left = [];
+			}
+			const prev = player.storage.xiaobai_kuangwei_snap;
+			const firstInit = !prev;
+			const snap = {};
+			const entered = (player.storage.xiaobai_kuangwei_entered ??= []);
+			const left = (player.storage.xiaobai_kuangwei_left ??= []);
+			game.countPlayer((cur) => {
+				if (cur === player || !cur.isIn()) return;
+				const inMine = player.inRange(cur);
+				const meInTheirs = cur.inRange(player);
+				snap[cur.playerid] = { inMine, meInTheirs };
+				if (!firstInit) {
+					const old = prev[cur.playerid];
+					if (old) {
+						if (!old.inMine && inMine && !entered.includes(cur.playerid)) {
+							entered.push(cur.playerid);
+						}
+						if (old.meInTheirs && !meInTheirs && !left.includes(cur.playerid)) {
+							left.push(cur.playerid);
+						}
+					}
+				}
+			});
+			player.storage.xiaobai_kuangwei_snap = snap;
+		},
+		clearRange(player) {
+			delete player.storage.xiaobai_kuangwei_snap;
+			delete player.storage.xiaobai_kuangwei_entered;
+			delete player.storage.xiaobai_kuangwei_left;
+		},
+		init(player) {
+			get.info("xiaobai_kuangwei").syncRange(player, false);
+		},
+		onremove(player) {
+			get.info("xiaobai_kuangwei").clearRange(player);
+		},
+		group: ["xiaobai_kuangwei_track", "xiaobai_kuangwei_clear"],
+		subSkill: {
+			track: {
+				charlotte: true,
+				direct: true,
+				silent: true,
+				firstDo: true,
+				trigger: {
+					global: [
+						"phaseBeginStart",
+						"useCardAfter",
+						"logSkill",
+						"useSkillAfter",
+						"dieAfter",
+						"changeHp",
+						"equipAfter",
+						"loseAfter",
+						"gainAfter",
+						"changeSkillsAfter",
+						"swapSeatAfter",
+						"phaseEnd",
+					],
+				},
+				filter(event, player) {
+					return player.isIn();
+				},
+				async content(event, trigger, player) {
+					const reset = event.triggername === "phaseBeginStart";
+					get.info("xiaobai_kuangwei").syncRange(player, reset);
+				},
+			},
+			clear: {
+				charlotte: true,
+				direct: true,
+				silent: true,
+				trigger: { global: "phaseAfter" },
+				filter(event, player) {
+					return Boolean(player.storage.xiaobai_kuangwei_snap);
+				},
+				async content(event, trigger, player) {
+					get.info("xiaobai_kuangwei").clearRange(player);
+				},
+			},
+		},
+		trigger: { global: "phaseEnd" },
+		filter(event, player) {
+			const entered = player.storage.xiaobai_kuangwei_entered || [];
+			const left = player.storage.xiaobai_kuangwei_left || [];
+			const snap = player.storage.xiaobai_kuangwei_snap || {};
+			return game.hasPlayer((cur) => {
+				if (cur === player || !cur.isIn()) return false;
+				const old = snap[cur.playerid];
+				const didEnter = entered.includes(cur.playerid) || Boolean(old && !old.inMine && player.inRange(cur));
+				const didLeave = left.includes(cur.playerid) || Boolean(old && old.meInTheirs && !cur.inRange(player));
+				return (
+					(didEnter && player.canUse({ name: "shunshou", isCard: true }, cur, false)) ||
+					(didLeave && player.canUse({ name: "sha", isCard: true }, cur, false))
+				);
+			});
+		},
+		async cost(event, trigger, player) {
+			const entered = player.storage.xiaobai_kuangwei_entered || [];
+			const left = player.storage.xiaobai_kuangwei_left || [];
+			const res = await player
+				.chooseTarget(
+					get.prompt("xiaobai_kuangwei"),
+					"选择一名其他角色，按本回合攻击范围进出情况视为对其使用【顺手牵羊】/【杀】",
+					(card, player2, target) => {
+						if (target === player2 || !target.isIn()) return false;
+						const canShun = entered.includes(target.playerid) && player2.canUse({ name: "shunshou", isCard: true }, target, false);
+						const canSha = left.includes(target.playerid) && player2.canUse({ name: "sha", isCard: true }, target, false);
+						return canShun || canSha;
+					},
+				)
+				.set("targetprompt", (target) => {
+					const me = get.player();
+					const ent = me.storage.xiaobai_kuangwei_entered || [];
+					const lft = me.storage.xiaobai_kuangwei_left || [];
+					const tags = [];
+					if (ent.includes(target.playerid) && me.canUse({ name: "shunshou", isCard: true }, target, false)) {
+						tags.push("顺手牵羊");
+					}
+					if (lft.includes(target.playerid) && me.canUse({ name: "sha", isCard: true }, target, false)) {
+						tags.push("杀");
+					}
+					return tags.join("<br>");
+				})
+				.set("ai", (target) => {
+					const me = get.player();
+					const ent = me.storage.xiaobai_kuangwei_entered || [];
+					const lft = me.storage.xiaobai_kuangwei_left || [];
+					let eff = 0;
+					if (ent.includes(target.playerid) && me.canUse({ name: "shunshou", isCard: true }, target, false)) {
+						eff += Math.max(0, get.effect(target, { name: "shunshou", isCard: true }, me, me));
+					}
+					if (lft.includes(target.playerid) && me.canUse({ name: "sha", isCard: true }, target, false)) {
+						eff += Math.max(0, get.effect(target, { name: "sha", isCard: true }, me, me));
+					}
+					return eff;
+				})
+				.forResult();
+			event.result = {
+				bool: Boolean(res?.bool && res.targets?.length),
+				targets: res?.targets || [],
+			};
+		},
+		async content(event, trigger, player) {
+			const target = event.targets[0];
+			if (!target?.isIn()) return;
+			const entered = player.storage.xiaobai_kuangwei_entered || [];
+			const left = player.storage.xiaobai_kuangwei_left || [];
+			if (entered.includes(target.playerid) && target.isIn() && player.canUse({ name: "shunshou", isCard: true }, target, false)) {
+				const shunCard = { name: "shunshou", isCard: true };
+				const res1 = await player
+					.chooseBool(`匡危：是否视为对${get.translation(target)}使用【顺手牵羊】（无距离限制）？`)
+					.set("target", target)
+					.set("cardx", shunCard)
+					.set("ai", () => {
+						const { player: me, target: t, cardx } = get.event();
+						return get.effect(t, cardx, me, me) > 0;
+					})
+					.forResult();
+				if (res1?.bool && player.isIn() && target.isIn() && player.canUse(shunCard, target, false)) {
+					await player.useCard(shunCard, [], target, "xiaobai_kuangwei");
+				}
+			}
+			if (left.includes(target.playerid) && player.isIn() && target.isIn() && player.canUse({ name: "sha", isCard: true }, target, false)) {
+				const shaCard = { name: "sha", isCard: true };
+				const res2 = await player
+					.chooseBool(`匡危：是否视为对${get.translation(target)}使用【杀】（无距离限制）？`)
+					.set("target", target)
+					.set("cardx", shaCard)
+					.set("ai", () => {
+						const { player: me, target: t, cardx } = get.event();
+						return get.effect(t, cardx, me, me) > 0;
+					})
+					.forResult();
+				if (res2?.bool && player.isIn() && target.isIn() && player.canUse(shaCard, target, false)) {
+					await player.useCard(shaCard, [], target, "xiaobai_kuangwei");
+				}
+			}
+		},
+	},
+//#noname-kit-end skill:xiaobai_kuangwei
+//#noname-kit-begin skill:xiaobai_chaiwang
+	xiaobai_chaiwang: {
+		audio: 2,
+		zhuanhuanji: true,
+		mark: true,
+		marktext: "☯",
+		intro: {
+			content(storage) {
+				return storage
+					? "当前为阴：装备区牌数与你相等的角色使用牌后，你可移动其场上一张牌（若触发角色是你，可改为视为使用【调虎离山】）。"
+					: "当前为阳：手牌数与你相等的角色造成伤害后，可令你摸两张牌（若触发角色是你，可改为视为使用【调虎离山】）。";
+			},
+		},
+		init(player) {
+			if (player.storage.xiaobai_chaiwang == undefined) player.storage.xiaobai_chaiwang = false;
+		},
+		trigger: {
+			global: ["damageSource", "useCardAfter"],
+		},
+		filter(event, player, name) {
+			const yin = Boolean(player.storage.xiaobai_chaiwang);
+			if (name === "damageSource") {
+				if (yin) return false;
+				const actor = event.source;
+				if (!actor?.isIn()) return false;
+				return actor.countCards("h") === player.countCards("h");
+			}
+			if (name === "useCardAfter") {
+				if (!yin) return false;
+				if (event.card?.storage?.xiaobai_chaiwang_diaohu) return false;
+				const actor = event.player;
+				if (!actor?.isIn()) return false;
+				if (actor.countCards("e") !== player.countCards("e")) return false;
+				const canMove = player.canMoveCard(null, false, actor);
+				const canDiaohu = actor === player && player.hasUseTarget({ name: "diaohulishan", isCard: true }, null, false);
+				return canMove || canDiaohu;
+			}
+			return false;
+		},
+		async cost(event, trigger, player) {
+			const name = event.triggername;
+			if (name === "damageSource") {
+				const actor = trigger.source;
+				if (!actor?.isIn()) return;
+				if (actor !== player) {
+					const res = await actor
+						.chooseBool(`侪望：是否令${get.translation(player)}摸两张牌？`)
+						.set("targetPlayer", player)
+						.set("ai", () => {
+							const { player: me, targetPlayer } = get.event();
+							return get.attitude(me, targetPlayer) > 0;
+						})
+						.forResult();
+					event.result = {
+						bool: Boolean(res?.bool),
+						cost_data: { mode: "draw", actor },
+					};
+					return;
+				}
+				const diaohu = { name: "diaohulishan", isCard: true };
+				const canDiaohu = player.hasUseTarget(diaohu, null, false);
+				if (!canDiaohu) {
+					const res = await player
+						.chooseBool(get.prompt("xiaobai_chaiwang"), "摸两张牌")
+						.set("ai", () => get.effect(get.player(), { name: "draw" }, get.player(), get.player()) > 0)
+						.forResult();
+					event.result = {
+						bool: Boolean(res?.bool),
+						cost_data: { mode: "draw", actor },
+					};
+					return;
+				}
+				const res = await player
+					.chooseControl(["摸两张牌", "视为使用【调虎离山】", "cancel2"])
+					.set("prompt", get.prompt("xiaobai_chaiwang"))
+					.set("ai", () => {
+						const me = get.player();
+						const drawVal = get.effect(me, { name: "draw" }, me, me) * 2;
+						const dhlVal = me.getUseValue({ name: "diaohulishan", isCard: true }, null, false);
+						return dhlVal > drawVal ? "视为使用【调虎离山】" : "摸两张牌";
+					})
+					.forResult();
+				if (res?.control && res.control !== "cancel2") {
+					event.result = {
+						bool: true,
+						cost_data: {
+							mode: res.control === "视为使用【调虎离山】" ? "diaohulishan" : "draw",
+							actor,
+						},
+					};
+				}
+				return;
+			}
+			if (name === "useCardAfter") {
+				const actor = trigger.player;
+				if (!actor?.isIn()) return;
+				const canMove = player.canMoveCard(null, false, actor);
+				const diaohu = { name: "diaohulishan", isCard: true };
+				const canDiaohu = actor === player && player.hasUseTarget(diaohu, null, false);
+				if (!canMove && !canDiaohu) return;
+				if (canMove && !canDiaohu) {
+					const res = await player
+						.chooseBool(get.prompt("xiaobai_chaiwang"), `移动${get.translation(actor)}场上一张牌`)
+						.set("actor", actor)
+						.set("ai", () => {
+							const { player: me, actor: src } = get.event();
+							return me.canMoveCard(true, false, src);
+						})
+						.forResult();
+					event.result = {
+						bool: Boolean(res?.bool),
+						cost_data: { mode: "move", actor },
+					};
+					return;
+				}
+				if (!canMove && canDiaohu) {
+					const res = await player
+						.chooseBool(get.prompt("xiaobai_chaiwang"), "改为视为使用【调虎离山】")
+						.set("ai", () => get.player().getUseValue({ name: "diaohulishan", isCard: true }, null, false) > 0)
+						.forResult();
+					event.result = {
+						bool: Boolean(res?.bool),
+						cost_data: { mode: "diaohulishan", actor },
+					};
+					return;
+				}
+				const res = await player
+					.chooseControl(["移动场上一张牌", "视为使用【调虎离山】", "cancel2"])
+					.set("prompt", get.prompt("xiaobai_chaiwang"))
+					.set("actor", actor)
+					.set("ai", () => {
+						const { player: me, actor: src } = get.event();
+						if (me.canMoveCard(true, false, src)) return "移动场上一张牌";
+						if (me.getUseValue({ name: "diaohulishan", isCard: true }, null, false) > 0) {
+							return "视为使用【调虎离山】";
+						}
+						return "cancel2";
+					})
+					.forResult();
+				if (res?.control && res.control !== "cancel2") {
+					event.result = {
+						bool: true,
+						cost_data: {
+							mode: res.control === "视为使用【调虎离山】" ? "diaohulishan" : "move",
+							actor,
+						},
+					};
+				}
+			}
+		},
+		async content(event, trigger, player) {
+			player.changeZhuanhuanji("xiaobai_chaiwang");
+			const mode = event.cost_data?.mode;
+			const actor = event.cost_data?.actor;
+			if (mode === "draw") {
+				await player.draw(2);
+			} else if (mode === "move") {
+				if (actor?.isIn() && player.canMoveCard(null, false, actor)) {
+					await player.moveCard(actor, true);
+				}
+			} else if (mode === "diaohulishan") {
+				const diaohu = { name: "diaohulishan", isCard: true, storage: { xiaobai_chaiwang_diaohu: true } };
+				if (player.hasUseTarget(diaohu, null, false)) {
+					await player.chooseUseTarget(diaohu, true, false);
+				}
+			}
+		},
+	},
+//#noname-kit-end skill:xiaobai_chaiwang
 
 };
 

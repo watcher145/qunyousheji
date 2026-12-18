@@ -2861,6 +2861,14 @@ export const characterData = {
 		skills: ["xiaobai_tucun", "xiaobai_xingluan"],
 		hasHiddenSkill: true,
 	},
+	xiaobai_yangxiu: {
+		sex: "male",
+		group: "jin",
+		hp: 3,
+		maxHp: 3,
+		hujia: 0,
+		skills: ["xiaobai_qianyi", "xiaobai_siao"],
+	},
 	xiaobai_yangxu: {
 		sex: "male",
 		group: "qun",
@@ -2892,6 +2900,14 @@ export const characterData = {
 		maxHp: 4,
 		hujia: 0,
 		skills: ["xiaobai_luedu", "xiaobai_wange"],
+	},
+	xiaobai_zhanggui: {
+		sex: "male",
+		group: "jin",
+		hp: 4,
+		maxHp: 4,
+		hujia: 0,
+		skills: ["xiaobai_kuangwei", "xiaobai_chaiwang"],
 	},
 	xiaobai_zhangjian: {
 		sex: "male",

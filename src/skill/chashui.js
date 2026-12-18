@@ -11606,7 +11606,16 @@ const chashui_shengzhi = {
 	zhuanhuanji: true,
 	mark: true,
 	marktext: "☯",
-	usable: 1,
+	// ⚠️ 不能写死 usable: 1。生枝**自己也在可重置列表里**（它有 usable，一旦用掉
+	//   getStat("triggerSkill").chashui_shengzhi >= 1，getResettable 就把它列出来），
+	//   而引擎是 filter 先过、再拿 usable 挡第二次（lib/index.js:10837-10851）——
+	//   写死 1 的话第二次触发会被直接 return false，玩家永远看不到「生枝」这个选项，
+	//   「若为此技能，你将手牌数调整至体力值」就成了死代码。
+	//   ⇒ 只要还有可重置的技能就放行再次发动；重置生枝自己会经 refreshSkill 把计数清零，
+	//     等价于「花掉一次重置换一次额外发动」。
+	usable(skill, player) {
+		return lib.skill.chashui_shengzhi.getResettable(player).length > 0 ? Infinity : 1;
+	},
 	intro: {
 		markcount: () => 0,
 		content(storage) {
@@ -11623,15 +11632,31 @@ const chashui_shengzhi = {
 		// 武将牌上存在「已消耗状态」可重置的技能
 		return lib.skill.chashui_shengzhi.getResettable(player).length > 0;
 	},
+	// refreshSkill 会顺手剥掉的后缀技（player.js:11151 同名单）
+	resetSuffixs: ["used", "round", "block", "blocker", "sunben"],
+	// 候选列表 = 「refreshSkill(skill) 真的能改动」的技能。
+	// 判据必须与 player.refreshSkill（player.js:11152-11182）**逐条同源**，否则列表会漏：
+	//   ① usable 的计数（getStat.triggerSkill / getStat.skill）
+	//   ② round 的 roundcount
+	//   ③ temp_ban_<skill>
+	//   ④ 已觉醒（awakenedSkills → restoreSkill）
+	//   ⑤ <skill>_used / _round / _block / _blocker / _sunben 这些后缀技
+	// ⚠️ 旧实现只写了 ①②④，漏掉 ③⑤ —— 被 tempBanSkill 封住的、靠后缀技记状态的技能
+	//    明明「能重置」却进不了列表（用户实锤：生枝要能重置任何符合条件的技能）。
+	// 参考口径：原生中流 clanzhongliu（clan.js:6404）直接 `player.refreshSkill()` 全量重置，
+	//    它不需要列表；生枝是「选一个」，所以只能把 refreshSkill 的判据抄一份出来做候选集。
 	getResettable(player) {
+		const skill = lib.skill.chashui_shengzhi;
 		return game
 			.expandSkills(player.getStockSkills(true, true))
-			.filter((skill) => {
-				const info = get.info(skill);
+			.filter((name) => {
+				const info = get.info(name);
 				if (!info) return false;
-				if (player.awakenedSkills.includes(skill)) return true;
-				if (info.usable !== void 0 && ((player.getStat("triggerSkill")[skill] || 0) > 0 || (player.getStat("skill")[skill] || 0) > 0)) return true;
-				if (info.round && player.storage[skill + "_roundcount"]) return true;
+				if (player.awakenedSkills.includes(name)) return true;
+				if (info.usable !== void 0 && ((player.getStat("triggerSkill")[name] || 0) > 0 || (player.getStat("skill")[name] || 0) > 0)) return true;
+				if (info.round && player.storage[name + "_roundcount"]) return true;
+				if (player.storage[`temp_ban_${name}`]) return true;
+				if (skill.resetSuffixs.some((suffix) => player.hasSkill(`${name}_${suffix}`))) return true;
 				return false;
 			})
 			.toUniqued();
@@ -11643,7 +11668,8 @@ const chashui_shengzhi = {
 			return;
 		}
 		const res = await player
-			.chooseButton(["生枝：重置你武将牌上的一个技能", [list.map((skill) => [skill, get.translation(skill)]), "textbutton"]], true)
+			// 不传 forced：描述是「你可以」，要留取消路径（否则 usable 放开后每次体力变化都强制重置）
+			.chooseButton(["生枝：重置你武将牌上的一个技能", [list.map((skill) => [skill, get.translation(skill)]), "textbutton"]])
 			.set("ai", (button) => {
 				// 重置限定技（复活）优先于清次数
 				return player.awakenedSkills.includes(button.link) ? 10 : 5;

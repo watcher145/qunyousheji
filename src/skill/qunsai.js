@@ -4843,6 +4843,15 @@ zhuoming_weigong: {
 						if (cur?.isIn() && skName) {
 							cur.addTempSkill(skName, { player: "phaseAfter" });
 						}
+						// 妙喻 mark：记录当前回合角色、手牌上限与武将牌技能序号（原动态描述的信息）
+						const order = player.getStockSkills?.(true, true) || [];
+						player.storage.wending_miaoyu_state = {
+							cur: cur?.isIn() ? cur : null,
+							limit: cur?.isIn() ? cur.getHandcardLimit() : null,
+							order: order.slice(),
+						};
+						player.addTempSkill("wending_miaoyu_state", "roundStart");
+						player.markSkill("wending_miaoyu_state");
 						/** ⚠️ restore 必须**独立挂载**，绝不能进主技能 group：
 						 *  当底牌数指到妙喻本身（武将牌上第 2 个技能）时，restore 里的 disableSkill 会禁用妙喻，
 						 *  而 disableSkill 会沿 group 级联禁用子技能（player.js:11251-11254）→ restore 被一起禁掉 →
@@ -4869,6 +4878,26 @@ zhuoming_weigong: {
 		/** 不再把 restore 放进 group：禁用妙喻时 disableSkill 会沿 group 级联禁用子技能，
 		 *  restore 会被一起禁掉 → 本回合后续的妙喻都不结算失效。改为在 backup.precontent 里动态挂载 */
 		subSkill: {
+			state: {
+				charlotte: true,
+				onremove: true,
+				mark: true,
+				marktext: "喻",
+				intro: {
+					name: "妙喻",
+					content(storage) {
+						if (!storage) return "暂无记录";
+						const cur = storage.cur;
+						const curStr = cur?.isIn?.() ? get.translation(cur) : "无当前回合角色";
+						const limit = cur?.isIn?.() ? cur.getHandcardLimit() : "无";
+						const order = storage.order || [];
+						const list = order.length
+							? order.map((sid, i) => `${i + 1}.${get.translation(sid)}`).join("　")
+							: "无";
+						return `<li>当前回合角色：${curStr}<br><li>手牌上限：${limit}<br><li>你武将牌上的技能（共${order.length}个）：${list}`;
+					},
+				},
+			},
 			up: {
 				charlotte: true,
 				onremove: true,

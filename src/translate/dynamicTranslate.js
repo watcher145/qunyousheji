@@ -9,18 +9,7 @@ const phaseName = (id) => blue(get.translation(id).replace("阶段", ""));
 const nichangSuitChar = (suit) => lib.xiaobaiNichangSuitChar?.(suit) || suit || "";
 
 const dynamicTranslates = {
-	// 妙喻：① 显示当前回合角色的手牌上限（±1 的对象）② 按序号列出「武将牌上的技能」，玩家才知道第 X 张会失效
-	wending_miaoyu(player, skill) {
-		const base = lib.translate[`${skill}_info`] || "";
-		const cur = _status.currentPhase;
-		const limit = cur?.isIn() ? `${blue(`当前回合角色：${get.translation(cur)}；手牌上限：${cur.getHandcardLimit()}`)}` : blue("当前回合角色手牌上限：无当前回合角色");
-		const order = player?.getStockSkills?.(true, true) || [];
-		if (!order.length) {
-			return `${base}<br>${limit}`;
-		}
-		const list = order.map((sid, i) => `${i + 1}.${get.translation(sid)}`).join("　");
-		return `${base}<br>${limit}<br>${blue(`你武将牌上的技能（共${order.length}个）：${list}`)}`;
-	},
+	// 妙喻：动态描述已移除（改为玩家身上的 mark 呈现，见 skill/qunsai.js wending_miaoyu_state）
 	qunyou_guwo(player) {
 		const state = player.storage.qunyou_guwo_state || 0;
 		const text = "转换技，锁定技，当你使用牌结算后，①②③若与你上使用牌点数递增，②③则将体力调整至手牌数，③手牌调整至已损失体力数。";
@@ -143,6 +132,20 @@ const dynamicTranslates = {
 		const typeText = { basic: "基本牌", trick: "锦囊牌", equip: "装备牌" };
 		const condStr = cond.map(t => typeText[t] || t).join("+");
 		return `连招技（${blue(condStr)}），你摸${blue(cond.length)}张牌，然后你将一个${blue("基本牌")}加入连招条件。你处于连招进度时，可以将一张牌当【趁火打劫】使用，若此【趁火打劫】展示的为基本牌，则改为由你选择令使用者获得此牌或令其受到1点伤害。`;
+	},
+	xiaobai_shashi(player, skill) {
+		const info = lib.translate[`${skill}_info`] || "";
+		if (!player) return info;
+		const cond = player.storage?.xiaobai_shashi_conditions || ["all", "all", "all"];
+		const progress = player.storage?.xiaobai_shashi_progress || 0;
+		const typeText = { basic: "基本牌", trick: "锦囊牌", equip: "装备牌", all: "牌" };
+		const condStr = cond
+			.map((t, idx) => {
+				const label = typeText[t] || t;
+				return idx == progress ? blue(label) : label;
+			})
+			.join("+");
+		return info.replace(/（[^（）]*）/, () => `（${condStr}）`);
 	},
 	zhuoming_feili(player) {
 		const state = player.storage.zhuoming_feili || 0;
@@ -793,6 +796,13 @@ qunyou_qiongji(player) {
 			"锁定技，出牌阶段开始时，你弃置一名角色两张牌（不足则全弃），再对一名角色造成1点伤害。";
 		if (!lib.threed_xiahengDeleted?.(player)) return base;
 		return "锁定技，出牌阶段开始时，你弃置一名角色两张牌（不足则全弃），再对一名角色造成1点伤害。";
+	},
+	xiaobai_chaiwang(player, skill) {
+		const yin = Boolean(player?.storage?.[skill]);
+		const yang = "①手牌数与你相等的角色造成伤害后，可令你摸两张牌";
+		const yinText = "②装备区牌数与你相等的角色使用牌后，你可移动其场上一张牌";
+		const tail = "。若本技能触发的角色是你，则你可以改为视为使用【调虎离山】。";
+		return `转换技，${yin ? yang : `<span class='firetext'>${yang}</span>`}；${yin ? `<span class='bluetext'>${yinText}</span>` : yinText}${tail}`;
 	},
 };
 

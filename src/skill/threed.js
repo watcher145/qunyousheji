@@ -213,7 +213,16 @@ const threedFujuReduce = async (target, next, source) => {
 		}
 		// ⑧ 装备栏：废除一个（原生 dcxiankuang xianding.js:13742 同款）
 		case 7: {
-			if (target.countEnabledSlot() > 0) await target.chooseToDisable({ selectButton: [1, 1] });
+			if (target.countEnabledSlot() > 0) {
+				await target.chooseToDisable({
+					selectButton: [1, 1],
+					ai(button) {
+						const me = get.player();
+						const eq = me.getCards("e", (c) => get.subtype(c) === button.link)[0];
+						return eq ? 5 - get.equipValue(eq, me) : 10;
+					},
+				});
+			}
 			break;
 		}
 		// ⑨ 判定区牌：弃置其判定区一张牌
@@ -381,8 +390,9 @@ lib.threedLujiSettle = async (luji, entry) => {
 					false
 				)
 				.set("ai", (current) => {
-					// 扣减类把伤送给敌人；回复类给队友回血
-					return isRecover ? get.attitude(luji, current) : -get.attitude(luji, current);
+					const me = get.player();
+					// 扣减类优先高伤害收益敌人；回复类优先需要回血的队友
+					return isRecover ? get.recoverEffect(current, me, me) : get.damageEffect(current, evt.source, me, evt.nature);
 				})
 				.forResult();
 			const next = result?.bool ? result.targets?.[0] : null;
@@ -435,6 +445,22 @@ lib.threed_jinggouNoDamage = async (player) => {
 		.chooseTarget("精彀：令一名角色本轮攻击范围+1或-1", true, (card, me, target) => target.isIn())
 		.set("ai", (target) => {
 			const me = get.player();
+			if (target === me && me.hasSkill("threed_jinggou")) {
+				const beforeKind = lib.threed_jinggouExtremeKind(me);
+				const myRange = me.getAttackRange(false);
+				const others = game.filterPlayer((cur) => cur.isIn() && cur !== me);
+				const checkDir = (delta) => {
+					const nextRange = Math.max(0, myRange + delta);
+					if (nextRange === myRange) return false;
+					const isMax = others.every((c) => c.getAttackRange(false) <= nextRange);
+					const isMin = others.every((c) => c.getAttackRange(false) >= nextRange);
+					const nextKind = isMax && isMin ? "both" : isMax ? "max" : isMin ? "min" : "";
+					return !!nextKind && nextKind !== beforeKind;
+				};
+				if ((checkDir(1) || checkDir(-1)) && game.hasPlayer((cur) => get.damageEffect(cur, me, me) > 0)) {
+					return 6;
+				}
+			}
 			// 队友加攻距、敌人减攻距；对多数情况给队友 +1
 			return get.attitude(me, target) > 0 ? 3 : -3;
 		})
@@ -445,7 +471,25 @@ lib.threed_jinggouNoDamage = async (player) => {
 		.chooseControl(["+1", "-1"])
 		.set("dialogcontrol", true)
 		.set("prompt", `精彀：令${get.translation(target)}本轮攻击范围`)
-		.set("ai", () => (get.attitude(player, target) > 0 ? 0 : 1))
+		.set("ai", () => {
+			const me = get.player();
+			if (target === me && me.hasSkill("threed_jinggou")) {
+				const beforeKind = lib.threed_jinggouExtremeKind(me);
+				const myRange = me.getAttackRange(false);
+				const others = game.filterPlayer((cur) => cur.isIn() && cur !== me);
+				const checkDir = (delta) => {
+					const nextRange = Math.max(0, myRange + delta);
+					if (nextRange === myRange) return false;
+					const isMax = others.every((c) => c.getAttackRange(false) <= nextRange);
+					const isMin = others.every((c) => c.getAttackRange(false) >= nextRange);
+					const nextKind = isMax && isMin ? "both" : isMax ? "max" : isMin ? "min" : "";
+					return !!nextKind && nextKind !== beforeKind;
+				};
+				if (checkDir(1)) return 0;
+				if (checkDir(-1)) return 1;
+			}
+			return get.attitude(me, target) > 0 ? 0 : 1;
+		})
 		.forResult();
 	const num = dir?.control == "-1" || dir?.index == 1 ? -1 : 1;
 	// 改攻距前的真实值（供改后判断「自己的攻距是否因本段变化而跨入极值」用）
@@ -756,7 +800,12 @@ const threed_yanchi = {
 		const result = await player
 			.chooseCard("h", 1, `砚斥：用一张黑色牌或基本牌与${get.translation(target)}拼点`)
 			.set("filterCard", (card) => lib.skill.threed_yanchi.isYanchiCard(card, player))
-			.set("ai", (card) => 6 - get.value(card) + get.number(card) / 13)
+			.set("ai", (card) => {
+				const me = get.player();
+				if (get.attitude(me, trigger.player) >= 0) return -1;
+				const blackBasicBonus = get.color(card, me) == "black" && get.type2(card, me) == "basic" ? 1.5 : 0;
+				return 6 - get.value(card, me) + (get.number(card, me) || 0) / 13 + blackBasicBonus;
+			})
 			.forResult();
 		if (!result?.bool || !result.cards?.length) {
 			event.result = { bool: false };
@@ -793,7 +842,7 @@ const threed_yanchi = {
 		// 「可以」：先用 chooseBool 给取消路径（描述是「可以」），确认后直接使用，不再弹目标选择。
 		const go = await player
 			.chooseBool(`砚斥：是否将拼点牌当【杀】对${get.translation(target)}使用？`)
-			.set("ai", () => get.effect(target, sha, player, player) > 0)
+			.set("ai", () => get.effect(target, get.autoViewAs(sha, [card1]), player, player) > 0)
 			.forResult();
 		if (!go?.bool || !player.isIn() || !target.isIn()) return;
 		// 拼点牌在弃牌堆 → 先获得（若已不在弃牌堆则放弃）
@@ -907,7 +956,7 @@ const threed_zhaozhong = {
 						t.isIn()
 					)
 					.set("ai", (target) => {
-						return get.effect(target, { name: "wuzhong" }, xumu, xumu);
+						return get.effect(target, { name: "wuzhong" }, xumu, get.player());
 					})
 					.forResult();
 				if (!result?.bool || !result.targets?.length) return;
@@ -915,7 +964,7 @@ const threed_zhaozhong = {
 				// 徐母决定是否「视为对 tgt 使用【无中生有】」
 				const useIt = await xumu
 					.chooseBool(`召忠：是否视为对${get.translation(tgt)}使用【无中生有】？`)
-					.set("choice", get.effect(tgt, { name: "wuzhong" }, xumu, xumu) > 0)
+					.set("ai", () => get.effect(tgt, { name: "wuzhong" }, xumu, xumu) > 0)
 					.forResult();
 				if (useIt?.bool && tgt.isIn()) {
 					// 直接对指定目标使用（不经 canUse，避免被【无中生有】自身的 filterTarget 挡下）
@@ -927,7 +976,14 @@ const threed_zhaozhong = {
 			},
 			ai: {
 				order: 8,
-				result: { player: 1, target: 1 },
+				result: {
+					player(player, target) {
+						return get.attitude(player, target) > 0 ? 1 : -5;
+					},
+					target(player, target) {
+						return get.attitude(player, target) > 0 ? 2 : -5;
+					},
+				},
 				expose: 0.2,
 			},
 		},
@@ -1128,7 +1184,15 @@ lib.threedJuxianPlace = async (placer, card, target) => {
 		const res = await placer
 			.chooseControl(["手牌区", "装备区"])
 			.set("prompt", `聚贤：将${get.translation(card)}置于${get.translation(target)}的哪个区域？`)
-			.set("ai", () => (get.attitude(placer, target) > 0 ? "装备区" : target.countGainableCards(placer, "e") > 0 ? "手牌区" : "装备区"))
+			.set("ai", () => {
+				const me = get.player();
+				const cur = target.getCards("e", (c) => get.subtype(c) === get.subtype(card, me))[0];
+				if (get.attitude(me, target) > 0) {
+					return !cur || get.equipValue(card, target) > get.equipValue(cur, target) ? "装备区" : "手牌区";
+				}
+				if (cur && get.equipValue(cur, target) > get.equipValue(card, target)) return "装备区";
+				return target.countGainableCards(me, "e") > 0 ? "手牌区" : "装备区";
+			})
 			.forResult();
 		if (res?.control === "装备区") zone = "装备区";
 	}
@@ -1153,7 +1217,12 @@ lib.threedJuxianFollowup = async (player, firstItem, gainTarget) => {
 		.set("ex", exclude)
 		.set("ai", (t) => {
 			const me = get.player();
-			return get.attitude(me, t) < 0 ? -t.countCards("h") : get.attitude(me, t) > 0 ? 1 : 0;
+			const att = get.attitude(me, t);
+			if (att < 0) {
+				const giftBonus = otherItem === "2" && gainTarget && get.attitude(me, gainTarget) > 0 ? 3 : 0;
+				return -att + giftBonus;
+			}
+			return -att;
 		})
 		.forResult();
 	if (!bRes?.bool || !bRes.targets?.length) return;
@@ -1209,7 +1278,11 @@ lib.threedJuxianExecute = async (player) => {
 			.set("ai", () => {
 				const me = get.player();
 				if (me.needsToDiscard() > 0) return 0;
-				if (game.hasPlayer((p) => p !== me && p.isIn() && p.countGainableCards(me, "he") > 0)) return 1;
+				const hasEnemyGain = game.hasPlayer(
+					(p) => p !== me && p.isIn() && get.attitude(me, p) < 0 && p.countGainableCards(me, "he") > 0
+				);
+				if (hasEnemyGain && me.hasCard((c) => get.value(c, me) < 6, "he")) return 0;
+				if (game.hasPlayer((p) => p !== me && p.isIn() && get.attitude(me, p) > 0)) return 1;
 				return 0;
 			})
 			.forResult();
@@ -1256,7 +1329,7 @@ lib.threedJuxianExecute = async (player) => {
 				const gainRes = await player
 					.choosePlayerCard(target, "he", true, `聚贤：展示并获得${get.translation(target)}手牌区或装备区的一张牌`)
 					.set("filterButton", (button) => lib.filter.canBeGained(button.link, get.player(), target))
-					.set("ai", (button) => get.value(button.link, get.player()))
+					.set("ai", get.buttonValue)
 					.forResult();
 				if (gainRes?.cards?.length) {
 					const card2 = gainRes.cards[0];
@@ -1272,10 +1345,7 @@ lib.threedJuxianExecute = async (player) => {
 		// 项2：先选一名其他角色，再按展示牌的类型决定区域（装备且对应栏空 ⇒ 二选一；否则手牌区）
 		const tRes = await player
 			.chooseTarget(`聚贤：选择将${get.translation(card1)}置于哪名其他角色的手牌区或装备区`, true, (c, p2, t) => t !== p2 && t.isIn())
-			.set("ai", (t) => {
-				const me = get.player();
-				return get.attitude(me, t) > 0 ? 3 : -3;
-			})
+			.set("ai", (t) => get.attitude(get.player(), t))
 			.forResult();
 		if (!tRes?.bool || !tRes.targets?.length) return true;
 		const target = tRes.targets[0];
@@ -1489,8 +1559,18 @@ lib.threedJifaShouldActivate = function (player, target, key) {
 	if (!hs.length) return false;
 	switch (key) {
 		case "judge": {
+			const jCards = target.getCards("j");
+			const hasLebu = jCards.some((c) => get.name(c, false) === "lebu");
+			const hasBing = jCards.some((c) => get.name(c, false) === "bingliang");
+			const hasShanDian = jCards.some((c) => get.name(c, false) === "shandian");
 			if (att < 0) return true;
-			return hs.some((card) => get.value(card, target) < 0);
+			if (att > 0) {
+				if (hasLebu && hs.some((c) => get.suit(c, target) === "heart")) return true;
+				if (hasBing && hs.some((c) => get.suit(c, target) === "club")) return true;
+				if (hasShanDian && hs.some((c) => get.suit(c, target) !== "spade" || get.number(c, target) < 2 || get.number(c, target) > 9)) return true;
+				return hs.some((card) => get.value(card, target) < 0);
+			}
+			return false;
 		}
 		case "draw": {
 			if (att > 0) return hs.some((card) => lib.filter.cardRecastable(card, target) && get.value(card, target) < 5);
@@ -1500,8 +1580,8 @@ lib.threedJifaShouldActivate = function (player, target, key) {
 		case "use": {
 			const usable = hs.filter((card) => player.hasUseTarget(card, null, false));
 			if (!usable.length) return false;
-			if (att < 0) return usable.some((card) => player.getUseValue(card, null, false) > -1);
-			return usable.some((card) => player.getUseValue(card, null, false) > get.value(card, target) + 1);
+			if (att < 0) return usable.some((card) => player.getUseValue(card, null, false) > 0);
+			return usable.some((card) => player.getUseValue(card, null, false) > get.value(card, target) * 0.7);
 		}
 		case "discard": {
 			// ⚠ cardDiscardable 第 3 参是事件/触发名字符串（引擎会 .getParent() 取 name），
@@ -1518,14 +1598,32 @@ lib.threedJifaPickAi = function (player, target, card, key) {
 	if (!player || !target || !card) return 0;
 	const att = get.attitude(player, target);
 	switch (key) {
-		case "judge":
-			return att > 0 ? -get.value(card, target) : get.value(card, target);
+		case "judge": {
+			const jCards = target.getCards("j");
+			const hasLebu = jCards.some((c) => get.name(c, false) === "lebu");
+			const hasBing = jCards.some((c) => get.name(c, false) === "bingliang");
+			const hasShanDian = jCards.some((c) => get.name(c, false) === "shandian");
+			const suit = get.suit(card, target);
+			const num = get.number(card, target);
+			if (att > 0) {
+				if (hasLebu && suit === "heart") return 50 - get.value(card, target);
+				if (hasBing && suit === "club") return 50 - get.value(card, target);
+				if (hasShanDian && suit === "spade" && num >= 2 && num <= 9) return -50;
+				return -get.value(card, target);
+			}
+			if (att < 0) {
+				if (hasShanDian && suit === "spade" && num >= 2 && num <= 9) return 80 + get.value(card, target);
+				if (hasLebu && suit !== "heart") return 30 + get.value(card, target);
+				if (hasBing && suit !== "club") return 30 + get.value(card, target);
+			}
+			return get.value(card, target);
+		}
 		case "draw":
 			return att > 0 ? 6 - get.value(card, target) : get.value(card, target);
 		case "use": {
 			const useVal = player.getUseValue(card, null, false);
-			if (att < 0) return useVal + 2;
-			return useVal - get.value(card, target);
+			if (att < 0) return useVal > 0 ? useVal + 2 : -1;
+			return useVal - get.value(card, target) * 0.7;
 		}
 		case "discard":
 			return att > 0 ? -get.value(card, target) : get.value(card, target);
@@ -2150,6 +2248,7 @@ lib.threedFenyieCompare = async function (player, target) {
 	evt.targets = [...blue, ...red].filter((current) => current !== player);
 	evt.threed_fenyie_sides = { blue, red };
 	evt.filterCard ??= lib.filter.all;
+	evt.ai ??= (card) => get.number(card) - get.value(card, get.player()) * 0.4;
 	evt.setContent(lib.threedFenyieCompareContent);
 	await evt;
 	const outcome = evt.threed_fenyie_outcome;
@@ -2182,10 +2281,11 @@ lib.threedFenyieCompareContent = async function (event, trigger, player) {
 			.set("ai", event.ai)
 			.set("source", player);
 		chooseEvt.aiCard = (current) => {
-			const hs = current.getCards("h");
+			const hs = current.getCards("h").slice();
 			const event2 = _status.event;
+			const aiFn = typeof event2?.ai === "function" ? event2.ai : (c) => get.number(c) - get.value(c, current) * 0.4;
 			event2.player = current;
-			hs.sort((a, b) => event2.ai(b) - event2.ai(a));
+			hs.sort((a, b) => aiFn(b) - aiFn(a));
 			delete event2.player;
 			return { bool: true, cards: [hs[0]] };
 		};
@@ -2461,11 +2561,18 @@ lib.threedQingxianItems = function (event, player) {
 // 各邻项对 AI 的估值（同步、纯；供 cost 的 chooseControl.ai 使用）
 lib.threedQingxianAIValues = function (player) {
 	const selfPhase = !!player && _status.currentPhase === player;
-	const hasCards = !!player && player.countCards("hs") > 0;
+	const hasUsableCard =
+		!!player &&
+		player.hasCard((c) => player.hasUseTarget(c) && player.getUseValue(c) > 0, "hs");
+	const needHuiguJiu =
+		!!player &&
+		player.hasSkill("threed_huigu") &&
+		!player.hasSkill("threed_huigu_used") &&
+		lib.threedHuiguCards().length > 0;
 	return {
 		"摸一张牌": 1,
-		"进入【酒】状态": 0.75,
-		"使用一张牌": hasCards ? (selfPhase ? 0.45 : 0.9) : 0,
+		"进入【酒】状态": selfPhase || needHuiguJiu ? (needHuiguJiu ? 1.8 : 0.75) : 0.1,
+		"使用一张牌": hasUsableCard ? (selfPhase ? 0.45 : 1.3) : 0,
 		// 脱离【酒】会白丢酒的伤害加成，AI 不值当
 		"脱离【酒】状态": 0,
 	};
@@ -3260,7 +3367,7 @@ threed_xiang_e: {
 		if (!discarded.length) {
 			const result = await player
 				.chooseTarget(get.prompt2("threed_xiang_e"), "令一名其他角色执行一个弃牌阶段", lib.filter.notMe)
-				.set("ai", target => -get.attitude(player, target) * Math.max(0, target.countCards("he") - target.getHandcardLimit()))
+				.set("ai", target => -get.attitude(player, target) * Math.max(0, target.countCards("h") - target.getHandcardLimit()))
 				.forResult();
 			if (result?.bool && result.targets?.length) {
 				const target = result.targets[0];
@@ -3442,6 +3549,14 @@ threed_xuyi2: {
 		const used = player.storage.threed_xuyi2_used || [];
 		return !used.includes(player.countCards("h"));
 	},
+	check(card) {
+		const me = get.player();
+		const hs = me.getCards("h");
+		if (hs.length >= 4) return -1;
+		if (hs.length === 3 && me.getHandcardLimit() < 4) return 0;
+		const sumVal = hs.reduce((s, c) => s + get.value(c, me), 0);
+		return sumVal <= 11 ? 8 - get.value(card, me) : -1;
+	},
 	ai: {
 		order: 4,
 	},
@@ -3504,7 +3619,7 @@ threed_xuyi2: {
 				player.addMark("threed_xuyi2_handcard", 1, false);
 				const result = await player
 					.chooseTarget(get.prompt2("threed_xuyi2"), "令一名手牌上限不小于你的角色摸两张牌", (card, p, target) => target.getHandcardLimit() >= player.getHandcardLimit())
-					.set("ai", target => get.attitude(player, target))
+					.set("ai", target => get.attitude(get.player(), target) * (target.hasSkillTag("nogain") ? 0.1 : 1))
 					.forResult();
 				if (result?.bool && result.targets?.length) {
 					await result.targets[0].draw(2);
@@ -3618,7 +3733,7 @@ threed_zhi_luan: {
 	},
 	viewAs: { name: "jiedao" },
 	check(card) {
-		return 5 - get.value(card);
+		return 5 - get.value(card, get.player());
 	},
 	onuse(result, player) {
 		player.addTempSkill("threed_zhi_luan_effect");
@@ -3647,7 +3762,9 @@ threed_zhi_luan: {
 				const addedTarget = jiedao.addedTarget;
 				const go = await player
 					.chooseBool(get.prompt2("threed_zhi_luan"), `改为：你获得${get.translation(target)}一张牌，${get.translation(target)}获得${get.translation(addedTarget)}一张牌，${get.translation(addedTarget)}从牌堆底摸一张牌`)
-					.set("ai", () => addedTarget && addedTarget.isIn() ? 1 : 0)
+					.set("ai", () =>
+						addedTarget && addedTarget.isIn() && target && target.isIn() && (get.attitude(player, target) < 0 || get.attitude(player, addedTarget) <= 0) ? 1 : 0
+					)
 					.forResult();
 				if (!go?.bool) {
 					return;
@@ -3847,7 +3964,19 @@ threed_zhuanshe: {
 				position: "h",
 				selectCard: [1, 1],
 				prompt: `专摄：将一张手牌正面朝上交给${get.translation(target)}`,
-				ai: (card) => 5 - get.value(card),
+				ai: (card) => {
+					const me = get.player();
+					const val = get.value(card, me);
+					const att = get.attitude(me, target);
+					if (att > 0) {
+						if (val >= 7) return 0;
+						return 7 - val + (get.type(card) === "basic" || get.type(card) === "trick" ? 2 : 0);
+					}
+					const cname = get.name(card, me);
+					if (["shan", "wuxie", "du"].includes(cname)) return 7 - val;
+					if (!target.hasUseTarget(card) && val < 5) return 5 - val;
+					return 0;
+				},
 			})
 			.forResult();
 		if (!result?.bool || !result.cards?.length) {
@@ -3933,7 +4062,7 @@ threed_zhuanshe: {
 					.set("card", trigger.card)
 					.set("userx", user)
 					.set("ai", (target) => {
-						return get.effect(target, _status.event.card, _status.event.userx, player);
+						return get.effect(target, _status.event.card, _status.event.userx, get.player());
 					})
 					.forResult();
 				if (!result?.bool || !result.targets?.length) return;
@@ -4192,7 +4321,7 @@ threed_pingxi: {
 				filterCard: (card) => get.position(card) === "h" && get.name(card, player) === "sha",
 				prompt: "平西：请重铸一张【杀】",
 			})
-			.set("ai", (card) => 5 - get.value(card))
+			.set("ai", (card) => 5 - get.value(card, get.player()))
 			.forResult();
 		if (!result?.bool || !result.cards?.length) return false;
 		await player.recast(result.cards);
@@ -4283,7 +4412,7 @@ threed_pingxi: {
 		// ② 「然后指定一名其他角色」
 		const targetResult = await player
 			.chooseTarget("平西：指定一名其他角色", (card, player2, target) => target != player2)
-			.set("ai", (target) => -get.attitude(player, target))
+			.set("ai", (target) => -get.attitude(get.player(), target) + (target.countCards("h") === 0 ? 3 : 0))
 			.forResult();
 		if (!targetResult?.bool || !targetResult.targets?.length) return;
 		const target = targetResult.targets[0];
@@ -4583,14 +4712,11 @@ threed_shijian: {
 			event.result = { bool: false };
 			return;
 		}
-		// AI：能白拿敌人的牌就优先「令当前回合角色交给你一张牌」；否则把牌塞给自己/队友
-		let aiChoice = 0; // 默认第一项（无取消项时不再指向"取消"）
+		let aiChoice = "cancel2";
 		if (current && current !== player && get.attitude(player, current) < 0 && current.countCards("he") > 0) {
 			aiChoice = actions.indexOf("take");
-		} else if (others.length) {
+		} else if (others.some((p) => get.attitude(player, p) > 0)) {
 			aiChoice = actions.indexOf("give");
-		} else if (actions.includes("take")) {
-			aiChoice = actions.indexOf("take");
 		}
 		const result = await player
 			.chooseControl(choiceList)
@@ -4613,7 +4739,7 @@ threed_shijian: {
 					(card2, player2, target) => target.isIn() && target !== _status.currentPhase,
 					true
 				)
-				.set("ai", (target) => get.attitude(player, target))
+				.set("ai", (target) => get.attitude(get.player(), target))
 				.forResult();
 			if (!pick?.bool || !pick.targets?.length) {
 				event.result = { bool: false };
@@ -4677,7 +4803,7 @@ threed_zhengfeng: {
 		if (!lib.threedZhengfengCanPlace(player, target)) return;
 		const bool = await player
 			.chooseBool("整风：是否将你与其共计三张不同类别的手牌依次置于武将牌上？")
-			.set("ai", () => true)
+			.set("ai", () => get.attitude(player, target) < 0 || player.getExpansions("threed_zhengfeng").length >= 3)
 			.forResult();
 		if (!bool?.bool) return;
 		// 选牌窗口：同时展示双方手牌，按点击顺序「依次」上置（ui.selected.buttons 是点击顺序）
@@ -4701,9 +4827,11 @@ threed_zhengfeng: {
 				return !ui.selected.buttons.some((selected) => get.type2(selected.link) === type);
 			})
 			.set("ai", (button) => {
+				const me = get.player();
 				const owner = get.owner(button.link);
-				// 自己的牌挑最不值钱的，对手的牌挑最值钱的
-				return owner === player ? 6 - get.value(button.link, player) : get.value(button.link, target);
+				if (owner === me) return 6 - get.value(button.link, me);
+				if (owner && get.attitude(me, owner) < 0) return 20 + get.value(button.link, owner);
+				return 6 - get.value(button.link, owner || me);
 			})
 			.forResult();
 		if (!result?.bool || result.links?.length !== 3) return;
@@ -4731,7 +4859,16 @@ threed_zhengfeng: {
 	},
 	ai: {
 		order: 6,
-		result: { player: 1 },
+		result: {
+			player: 1,
+			target(player, target) {
+				const canPlace = lib.threedZhengfengCanPlace(player, target);
+				const expLen = player.getExpansions("threed_zhengfeng").length;
+				if (target === player) return canPlace && expLen >= 3 ? 2 : 0.2;
+				if (get.attitude(player, target) < 0) return canPlace ? 5 : 0.5;
+				return canPlace && expLen >= 3 ? 1 : 0;
+			},
+		},
 	},
 },
 
@@ -4773,7 +4910,9 @@ threed_sili: {
 		const result = await player
 			.chooseTarget("肆立：指定一名角色", (card, player2, target) => target !== hurt && target.isIn())
 			.set("prompt2", "若下一次伤害不由此角色承受，其回复1点体力")
-			.set("ai", (target) => get.attitude(player, target))
+			.set("ai", (target) =>
+				target.isDamaged() ? get.recoverEffect(target, player, player) : get.attitude(player, target) * 0.05
+			)
 			.forResult();
 		if (!result?.bool || !result.targets?.length) {
 			event.result = { bool: false };
@@ -5000,7 +5139,7 @@ threed_tanli: {
 				// 其是敌人：两项都能拔掉其装备，但选项一还能白摸一张，优先选项一
 				if (get.attitude(me, evt.user) < 0) return keys2.indexOf("discard");
 				// 其是友方：两项都会让其失去装备，但选项二至少把牌留在队友手里
-				const good = evt.moveTargets.some((current) => get.attitude(me, current) > 0 && get.value(evt.equipCard, current) > 0);
+				const good = evt.moveTargets.some((current) => get.attitude(me, current) > 0 && get.equipValue(evt.equipCard, current) > 0);
 				return keys2.indexOf(good ? "move" : "discard");
 			})
 			.forResult();
@@ -5159,7 +5298,7 @@ threed_xiaxing: {
 					if (att <= 0) return 0;
 					value = att > 2 ? 7 : 4;
 				} else if (targetx === player2) {
-					value = 2;
+					value = player2.hasCard((c) => get.name(c, player2) === "sha" && player2.hasValueTarget(c), "h") ? 5 : 2;
 				} else {
 					value = 0.5;
 				}
@@ -5206,6 +5345,11 @@ threed_xiaxing: {
 					dialog.direct = true;
 					return dialog;
 				},
+				check(button) {
+					const evt = get.event().getParent();
+					if (evt?.type !== "phase") return 1;
+					return get.player().getUseValue({ name: button.link[2], isCard: true });
+				},
 				backup(links) {
 					return {
 						filterCard: () => false,
@@ -5225,7 +5369,8 @@ threed_xiaxing: {
 			ai: {
 				order(item, player) {
 					const event = _status.event;
-					const playerx = event.player;
+					const playerx = player || event?.player;
+					if (!playerx || typeof event?.filterCard !== "function") return 0;
 					const sha = { name: "sha", isCard: true, storage: { threed_xiaxing: true } };
 					if (event.filterCard(sha, playerx, event)) {
 						if (
@@ -5403,8 +5548,18 @@ threed_xianshi: {
 						return ui.selected.buttons.every((btn) => get.color(btn.link) == color);
 					},
 					ai(button) {
+						const me = get.player();
 						const target = get.event().turnPlayer;
-						return 1 + get.value(button.link, target);
+						const att = get.attitude(me, target);
+						const selected = ui.selected.buttons || [];
+						if (att <= 0) {
+							return selected.length >= 1 ? -10 : 10 - get.value(button.link, target);
+						}
+						const cColor = get.color(button.link);
+						const sameColorSum = cards
+							.filter((c) => get.color(c) === cColor)
+							.reduce((sum, c) => sum + Math.max(0.5, get.value(c, target)), 0);
+						return sameColorSum + get.value(button.link, target) * 0.5;
 					},
 				})
 				.set("turnPlayer", turn)
@@ -5425,8 +5580,10 @@ threed_xianshi: {
 					select: [1, cards.length],
 					forced: true,
 					ai(button) {
+						const me = get.player();
 						const target = get.event().turnPlayer;
-						return 1 + (10 - get.value(button.link, target));
+						const val = get.value(button.link, target);
+						return get.attitude(me, target) > 0 ? 5 - val : val - 5;
 					},
 				})
 				.set("turnPlayer", turn)
@@ -5522,15 +5679,18 @@ threed_zaowang: {
 		order: 2,
 		result: {
 			target(player, target) {
-				if (player.hasUnknown(2)) return 0;
-				if (get.mode() == "identity") {
-					if (["zhong", "mingzhong"].includes(target.identity)) return 20;
-					if (target.identity == "zhu") return 10;
-					if (target.identity == "nei") return 5;
-					if (!target.hasFriend()) return 5;
-					return 0;
+				const att = get.attitude(player, target);
+				if (get.mode() == "identity" && _status.mode !== "purple") {
+					if (player.identity === "fan") return 0;
+					if (att <= 0) return -5;
+					if (target.identityShown || target.isZhu) {
+						if (["zhong", "mingzhong"].includes(target.identity)) return 20;
+						if (target.identity == "zhu") return 10;
+						if (target.identity == "nei") return 5;
+					}
+					return att >= 3 ? att : 0;
 				}
-				return 1;
+				return att > 0 ? 10 : -5;
 			},
 		},
 	},
@@ -5737,7 +5897,7 @@ threed_miaoxing: {
 					} else if (del < 0) {
 						const result2 = await player
 							.chooseButton([`淼形：从第${get.cnNumber(pick, true)}组“水相”中弃置${get.cnNumber(-del)}张`, expansions], -del, true)
-							.set("ai", (button) => -get.buttonValue(button))
+							.set("ai", (button) => -get.value(button.link, get.player()))
 							.forResult();
 						if (result2?.bool && result2?.links?.length) {
 							await player.loseToDiscardpile(result2.links);
@@ -5761,11 +5921,14 @@ threed_miaoxing: {
 					.set("dialog", dialog)
 					.set("ai", () => {
 						let best = 0,
-							bestGap = -1;
+							bestScore = -Infinity;
 						need.forEach((i, index) => {
-							const gap = Math.abs(hand - player.countExpansions(`threed_miaoxing_${i}`));
-							if (gap > bestGap) {
-								bestGap = gap;
+							const cnt = player.countExpansions(`threed_miaoxing_${i}`);
+							const delta = hand - cnt;
+							// 优先补牌扩充（delta > 0），必须弃牌时尽量弃最少
+							const score = delta > 0 ? 100 + delta : -Math.abs(delta);
+							if (score > bestScore) {
+								bestScore = score;
 								best = index;
 							}
 						});
@@ -6058,10 +6221,20 @@ threed_fuju: {
 			event.result = { bool: false };
 			return;
 		}
+		const scoreFujuTarget = (target) => {
+			if (!lib.threedFujuCanReduce(target, next)) return -100;
+			if (next === 8) {
+				const jCards = target.getCards("j");
+				if (!jCards.length) return -10;
+				return Math.max(...jCards.map((c) => -get.effect(target, c, target, player)));
+			}
+			return -get.attitude(player, target);
+		};
+		const bestScore = Math.max(...game.filterPlayer((t) => lib.threedFujuCanReduce(t, next)).map(scoreFujuTarget));
 		const label = lib.threedFujuLabels[next];
 		const bool = await player
 			.chooseBool(`拂局：是否令一名角色将「${label}」减1？`)
-			.set("ai", () => true)
+			.set("ai", () => bestScore > 0)
 			.forResult();
 		if (!bool?.bool) {
 			event.result = { bool: false };
@@ -6073,8 +6246,7 @@ threed_fuju: {
 				(card, player2, target) => lib.threedFujuCanReduce(target, next),
 				true
 			)
-			// 减益落在敌人身上最划算
-			.set("ai", (target) => -get.attitude(player, target))
+			.set("ai", scoreFujuTarget)
 			.forResult();
 		if (!pick?.bool || !pick.targets?.length) {
 			event.result = { bool: false };
@@ -6134,8 +6306,15 @@ threed_fujv: {
 				return player.countEnabledSlot() > 0;
 			},
 			async content(event, trigger, player) {
-				// 原生「废除一个装备栏」标准写法（dcxiankuang xianding.js:13742 同款）
-				await player.chooseToDisable({ selectButton: [1, 1] });
+				// 优先废除空装备栏，避免弃置已有装备触发无限连锁
+				await player.chooseToDisable({
+					selectButton: [1, 1],
+					ai(button) {
+						const me = get.player();
+						const eq = me.getCards("e", (c) => get.subtype(c) === button.link)[0];
+						return eq ? 5 - get.equipValue(eq, me) : 10;
+					},
+				});
 			},
 		},
 		// ② 你于使用非【杀】的基本牌后将体力上限减至体力值
@@ -6188,9 +6367,25 @@ threed_fuju2: {
 			event.result = { bool: false };
 			return;
 		}
+		const scoreFuju2 = (target) => {
+			const att = get.attitude(player, target);
+			const h = target.countCards("h");
+			if (att > 0) {
+				if (target.hasSkillTag("nogain")) return 0;
+				const risk = h < x && target.hp > 2 && x > 2 ? 4 : 0;
+				return att * x - risk;
+			}
+			if (att < 0 && h > 0) {
+				const d = Math.min(x, h);
+				const risk = h <= x ? 4 : 0;
+				return -att * d - risk;
+			}
+			return -10;
+		};
+		const bestTargetScore = Math.max(...game.filterPlayer((t) => t.isIn()).map(scoreFuju2));
 		const bool = await player
 			.chooseBool(`复炬：是否令一名角色摸或弃置${x}张牌？`)
-			.set("ai", () => true)
+			.set("ai", () => bestTargetScore > 0)
 			.forResult();
 		if (!bool?.bool) {
 			event.result = { bool: false };
@@ -6198,7 +6393,7 @@ threed_fuju2: {
 		}
 		const pick = await player
 			.chooseTarget(`复炬：令一名角色摸或弃置${x}张牌`, (card, player2, target) => target.isIn(), true)
-			.set("ai", (target) => get.attitude(player, target))
+			.set("ai", scoreFuju2)
 			.forResult();
 		if (!pick?.bool || !pick.targets?.length) {
 			event.result = { bool: false };
@@ -6208,11 +6403,12 @@ threed_fuju2: {
 		const result = await player
 			.chooseControl([`令其摸${x}张牌`, `令其弃置${x}张牌`])
 			.set("prompt", `复炬：令${get.translation(target)}摸${x}张牌，还是弃置${x}张牌？`)
-			// 队友摸牌、敌人弃牌；手牌不足时优先摸（弃牌段收益低）
+			// 队友摸牌、敌人弃牌；敌人手牌为0时避免无效弃牌
 			.set("ai", () => {
 				const t = get.event().target;
 				if (!t) return 0;
-				return get.attitude(player, t) > 0 ? 0 : 1;
+				if (get.attitude(get.player(), t) > 0) return 0;
+				return t.countCards("h") > 0 ? 1 : 0;
 			})
 			.set("target", target)
 			.forResult();
@@ -6416,22 +6612,51 @@ threed_shilie: {
 					}
 					return sum >= x;
 				},
-				// AI 逐张评分：未凑够 X 时保持正分继续选牌，凑到 X 的倍数给高分；已满足 ≥ X 时返回 -1 停止加牌
+				// AI 逐张评分：优先凑出正好为 X 倍数且尽可能多张的手牌，否则取超过 X 最小的值
 				ai1(card) {
+					const me = get.player();
 					const event2 = get.event();
 					const x = typeof event2?.shilieX == "number" ? event2.shilieX : xnum;
+					const selected = ui.selected.cards || [];
 					let sum = 0;
-					for (const cardx of ui.selected.cards) {
+					for (const cardx of selected) {
 						const num = get.number(cardx);
 						sum += typeof num == "number" ? num : 0;
 					}
-					if (ui.selected.cards.length > 0 && sum >= x) return -1;
-					const num = get.number(card);
-					const after = sum + (typeof num == "number" ? num : 0);
-					const base = Math.max(1, 20 - get.value(card));
-					if (x > 0 && after >= x && after % x === 0) return base + 1000;
-					if (after < x) return base + 100 + after;
-					return Math.max(1, base + 50 - (after - x));
+					if (selected.length > 0 && sum >= x && (x === 0 || sum % x === 0)) return -1;
+					const cnum = get.number(card);
+					const cval = typeof cnum == "number" ? cnum : 0;
+					const after = sum + cval;
+					const base = Math.max(1, 20 - get.value(card, me));
+					if (x > 0) {
+						const rest = me
+							.getCards("h")
+							.filter((c) => c !== card && !selected.includes(c));
+						const maxSum = after + rest.reduce((s, c) => s + Math.max(0, get.number(c) || 0), 0);
+						const reach = new Array(maxSum + 1).fill(false);
+						if (after <= maxSum) reach[after] = true;
+						for (const rc of rest) {
+							const rn = get.number(rc) || 0;
+							if (rn <= 0) continue;
+							for (let s = maxSum; s >= after + rn; s--) {
+								if (reach[s - rn]) reach[s] = true;
+							}
+						}
+						let canHitMult = false;
+						for (let m = x; m <= maxSum; m += x) {
+							if (reach[m]) {
+								canHitMult = true;
+								break;
+							}
+						}
+						if (after >= x && after % x === 0) return base + 1000;
+						if (canHitMult) return base + 500 + cval;
+						if (selected.length > 0 && sum >= x) return -1;
+						if (after < x) return base + 100 + after;
+						return Math.max(1, base + 50 - (after - x));
+					}
+					if (selected.length > 0 && sum >= x) return -1;
+					return base + 1000;
 				},
 				viewAs: { name, nature, isCard: true, suit: "none", number: null },
 				popname: true,
@@ -6499,7 +6724,11 @@ threed_shilie: {
 		},
 		order(item, player) {
 			const event = _status.event;
-			const playerx = event.player;
+			const playerx = player || event?.player;
+			if (!playerx || typeof event?.filterCard !== "function") return 0;
+			if (event.filterCard({ name: "tao", isCard: true }, playerx, event) && playerx.isDamaged()) {
+				return 5.5;
+			}
 			if (event.filterCard({ name: "sha", isCard: true }, playerx, event)) {
 				if (
 					!playerx.hasShan() &&
@@ -6511,6 +6740,10 @@ threed_shilie: {
 					)
 				) {
 					return 0;
+				}
+				const x = typeof event.shilieX === "number" ? event.shilieX : lib.threedShilieX(playerx);
+				if (x > 0 && playerx.getCards("h").reduce((s, c) => s + (get.number(c) || 0), 0) >= x) {
+					return 4.5;
 				}
 				return 2.95;
 			}
@@ -6590,8 +6823,17 @@ threed_nishi: {
 				// 换到价值更高的手牌才划算
 				.set("ai", (target2) => {
 					const player2 = get.player();
-					const value = (current) => current.getCards("h").reduce((sum, card) => sum + get.value(card, current), 0);
-					return value(target2) - value(player2);
+					const sumVal = (cards, viewer) => cards.reduce((sum, card) => sum + get.value(card, viewer), 0);
+					const tCards = target2.getCards("h");
+					const mCards = player2.getCards("h");
+					const tValForMe = sumVal(tCards, player2);
+					const mValForMe = sumVal(mCards, player2);
+					const tValForTarget = sumVal(tCards, target2);
+					const mValForTarget = sumVal(mCards, target2);
+					const att = get.attitude(player2, target2);
+					if (att < 0) return (tValForMe - mValForMe) - (mValForTarget - tValForTarget);
+					if (att > 0) return (tValForMe - mValForMe) + (mValForTarget - tValForTarget) * 0.6 + (player2.needsToDiscard() > 0 ? 1.5 : 0.5);
+					return tValForMe - mValForMe;
 				})
 				.forResult();
 			if (result?.bool && result.targets?.length) target = result.targets[0];
@@ -6713,13 +6955,20 @@ threed_sansi: {
 			return [2, 3, 4][index] || 2;
 		},
 		position: "he",
+		check(card) {
+			const me = get.player();
+			return 7 - get.value(card, me);
+		},
 		async content(event, trigger, player) {
 			await player.recast(event.cards);
 		if (!player.isIn()) return;
 		// 「令一名角色摸三张牌」
 		const result = await player
 			.chooseTarget("三思：令一名角色摸三张牌", true, lib.filter.all)
-			.set("ai", (target) => get.attitude(player, target))
+			.set("ai", (target) => {
+				const me = get.player();
+				return get.attitude(me, target) * (target.hasSkillTag("nogain") ? 0.1 : 1);
+			})
 			.forResult();
 		const target = result?.bool ? result.targets?.[0] : player;
 		if (target?.isIn()) await target.draw(3);
@@ -6736,7 +6985,7 @@ threed_sansi: {
 		},
 	},
 	ai: {
-		order: 6,
+		order: 7.8,
 		result: { player: 1 },
 	},
 },
@@ -6756,7 +7005,14 @@ threed_jiezhong: {
 	async cost(event, trigger, player) {
 		event.result = await player
 			.chooseBool("竭忠：令" + get.translation(trigger.player) + "将体力值回复至1点，然后转换「三思」的状态？")
-			.set("ai", () => get.attitude(player, trigger.player) > 0)
+			.set("ai", () => {
+				const me = get.player();
+				if (get.attitude(me, trigger.player) <= 0) return false;
+				const curIdx = lib.threedSansiIndex(me);
+				// 从③转至①会使自己失去1点体力，仅剩1血时防自杀
+				if (curIdx === 2 && me.hp <= 1 && !me.hasSkillTag("nodie") && !me.hasCard("tao", "h")) return false;
+				return true;
+			})
 			.forResult();
 	},
 	async content(event, trigger, player) {
@@ -6935,8 +7191,12 @@ threed_anzhi: {
 			.set("ai", (target) => {
 				const player2 = get.player();
 				if (!lib.threedAnzhiCountBlack(player2, target)) return 0;
-				// 队友优先；自己权值最高（保护自己最稳）
-				return get.attitude(player2, target) * (target == player2 ? 1.5 : 1);
+				const att = get.attitude(player2, target);
+				if (att <= 0) return att;
+				let weight = target == player2 ? 1.5 : 1;
+				if (target.hp <= 2) weight *= 1.4;
+				if (trigger.player === target) weight *= 0.5;
+				return att * weight;
 			})
 			.forResult();
 		event.result = { bool: !!result?.bool, cost_data: { target: result?.targets?.[0] } };
@@ -7140,12 +7400,12 @@ threed_tunshou: {
 					.set("ai", (button) => {
 						const card = button.link;
 						const me = get.player();
-						let score = get.value(card, target);
+						const att = get.attitude(me, target);
 						const pos = get.position(card, true);
-						if (pos == "e") score += 1.5;
-						else if (pos == "j") score += 1;
-						if (get.attitude(me, target) > 0) score = -score;
-						return score;
+						if (pos == "j") return -get.effect(target, card, target, me);
+						const val = get.buttonValue(button);
+						if (att > 0) return -val - (pos == "e" ? 2 : 0);
+						return val + (pos == "e" ? 2 : 0);
 					})
 					.forResult();
 				if (!result?.bool || !result.cards?.length) return;
@@ -7204,7 +7464,12 @@ threed_tunshou: {
 				// 描述没指定翻哪张 ⇒ 由你选（取消则翻第一张，避免"点取消就白嫖"）
 				const result = await player
 					.chooseCardButton("屯守：将武将牌上的一张牌翻面", cards, true)
-					.set("ai", (button) => (lib.threedTunshouIsUp(button.link) ? 0 : 1 + get.value(button.link)))
+					.set("ai", (button) => {
+						const me = get.player();
+						return lib.threedTunshouIsUp(button.link)
+							? 50 - get.value(button.link, me)
+							: 100 + get.value(button.link, me);
+					})
 					.forResult();
 				const card = result?.bool && result.links?.length ? result.links[0] : cards[0];
 				if (!card) return;
@@ -7318,17 +7583,17 @@ threed_fenji: {
 				}
 				const result = await player
 					.chooseBool("奋计：是否视为使用一张未以此法使用过的普通锦囊牌？", `若如此做，摸牌数改为该牌造成的伤害值；可用：${lib.threedFenjiListText(list)}`)
-					.set("choice", lib.threedFenjiAiWant(player, list, "draw"))
+					.set("ai", () => lib.threedFenjiAiWant(player, list, "draw", trigger.num))
 					.forResult();
 				if (!result?.bool) {
 					event.result = { bool: false };
 					return;
 				}
-				event.result = { bool: true, cost_data: { list } };
+				event.result = { bool: true, cost_data: { list, baseNum: trigger.num } };
 			},
 			async content(event, trigger, player) {
 				const list = event.cost_data?.list || [];
-				const name = await lib.threedFenjiPick(player, list);
+				const name = await lib.threedFenjiPick(player, list, "draw", event.cost_data?.baseNum);
 				if (!name) return;
 				const useRes = await lib.threedFenjiUse(player, name);
 				if (!useRes?.ok) return;
@@ -7360,7 +7625,7 @@ threed_fenji: {
 				}
 				const result = await player
 					.chooseBool("奋计：是否视为使用一张以此法未使用过的普通锦囊牌？", `若如此做，弃牌数改为该牌的目标数；可用：${lib.threedFenjiListText(list)}`)
-					.set("choice", lib.threedFenjiAiWant(player, list, "discard"))
+					.set("ai", () => lib.threedFenjiAiWant(player, list, "discard"))
 					.forResult();
 				if (!result?.bool) {
 					event.result = { bool: false };
@@ -7370,7 +7635,7 @@ threed_fenji: {
 			},
 			async content(event, trigger, player) {
 				const list = event.cost_data?.list || [];
-				const name = await lib.threedFenjiPick(player, list);
+				const name = await lib.threedFenjiPick(player, list, "discard");
 				if (!name) return;
 				const useRes = await lib.threedFenjiUse(player, name);
 				if (!useRes?.ok) return;
@@ -7446,7 +7711,7 @@ threed_zhishu: {
 		const other = lib.suit.filter((one) => !lib.threedZhishuDeclaredSuits(player).includes(one));
 		let prompt2 = `摸一张牌并声明一名目标角色的势力（需与此阶段声明的花色与势力均不同）。本次花色：${get.translation(suit)}；可选势力：${labels.join("、")}。`;
 		if (other.length) prompt2 += `本阶段尚未声明的花色：${other.map((one) => get.translation(one)).join("、")}。`;
-		const aiChoice = lib.threedZhishuAiPick(player, list);
+		const aiChoice = lib.threedZhishuAiPick(player, list, suit);
 		const aiIndex = list.indexOf(aiChoice);
 		let group;
 		if (labels.length === 1) {
@@ -7561,7 +7826,9 @@ threed_xunlu: {
 			const me = get.event().player;
 			const gainScore = lib.threedXunluScore(me, target, trigger);
 			if (gainScore > 0) return 1 + gainScore;
-			return lib.threedXunluPhaseValue(me);
+			const basePhase = lib.threedXunluPhaseValue(me);
+			if (target.isUnseen(2) && get.attitude(me, target) > 0) return Math.max(0.05, basePhase - 1);
+			return basePhase;
 		});
 		const result = await next.forResult();
 		if (!result?.bool || !result.targets?.length) {
@@ -7588,7 +7855,7 @@ threed_xunlu: {
 						[`寻录：获得弃牌堆里的一张牌（${cards.map((one) => get.translation(get.suit(one))).unique().join("／")}花色）`, cards],
 						true
 					)
-					.set("ai", (button) => get.value(button.link))
+					.set("ai", (button) => get.value(button.link, get.player()))
 					.forResult();
 				if (result?.bool && result?.links?.length) gain = result.links[0];
 			}
@@ -7784,7 +8051,10 @@ threed_danggu: {
 		async cost(event, trigger, player) {
 			event.result = await player
 				.chooseBool(get.prompt("threed_dunfu"), "弃置一个区域内的所有牌，然后摸牌至体力上限；若未以此法摸牌则回复1点体力")
-				.set("ai", () => get.player().countCards("h") < Math.ceil(get.player().maxHp) || get.player().isDamaged())
+				.set("ai", () => {
+					const me = get.player();
+					return me.countCards("h") < Math.ceil(me.maxHp) || me.isDamaged() || me.countCards("j") > 0;
+				})
 				.forResult();
 		},
 		async content(event, trigger, player) {
@@ -7797,13 +8067,22 @@ threed_danggu: {
 				.chooseControl(zones)
 				.set("prompt", "遁附：选择弃置哪个区域内的所有牌")
 				.set("ai", () => {
-					// 弃总价值最低的区域（装备/判定区有额外保留价值，微加惩罚）
 					const me = get.player();
-					const zoneKey = (z) => (z == "手牌区" ? "h" : z == "装备区" ? "e" : "j");
-					let best = zones[0], bestv = Infinity;
+					let best = zones[0],
+						bestv = Infinity;
 					for (const z of zones) {
-						const v = me.getCards(zoneKey(z)).reduce((s, c) => s + get.value(c, me), 0) + (z == "手牌区" ? 0 : 2);
-						if (v < bestv) { bestv = v; best = z; }
+						let v;
+						if (z == "判定区") {
+							v = me.getCards("j").reduce((s, c) => s + get.effect(me, c, me, me), 0);
+						} else if (z == "装备区") {
+							v = me.getCards("e").reduce((s, c) => s + get.equipValue(c, me), 0);
+						} else {
+							v = me.getCards("h").reduce((s, c) => s + get.value(c, me), 0) - me.countCards("h") * 4.5;
+						}
+						if (v < bestv) {
+							bestv = v;
+							best = z;
+						}
 					}
 					return best;
 				})
@@ -7867,7 +8146,18 @@ threed_danggu: {
 			order: 6,
 			result: {
 				target(player2, target2) {
-					return -get.attitude(player2, target2) - 1;
+					const att = get.attitude(player2, target2);
+					const st = player2.storage.threed_bangji;
+					const X = (st && st.turn == game.phaseNumber ? st.used : 0) + 1;
+					if (att > 0) return -X;
+					if (X >= player2.hp + player2.hujia && !player2.hasSkillTag("nodie")) return -100;
+					const hasDunfu = player2.hasSkill("threed_dunfu");
+					if (X === 1 && hasDunfu && player2.hp >= 2 && player2.countCards("h") < Math.ceil(player2.maxHp) - 1) {
+						return 4;
+					}
+					if (X === 1 && player2.hp >= 4 && get.damageEffect(player2, target2, player2) >= -2.5) return 2;
+					if (hasDunfu && player2.hp >= X + 2 && player2.countCards("h") <= 1) return 2;
+					return -20;
 				},
 			},
 		},
@@ -7889,9 +8179,46 @@ threed_danggu: {
 		},
 		async cost(event, trigger, player) {
 			const card = trigger.card;
+			const ally = trigger.target;
+			const threat = -get.effect(ally, card, trigger.player, player);
+			if (threat <= 0) {
+				event.result = { bool: false };
+				return;
+			}
+			const cands = player.getCards("he", (c) => get.color(c) != get.color(card) && lib.filter.cardDiscardable(c, player));
+			if (cands.length < 2) {
+				event.result = { bool: false };
+				return;
+			}
+			const n = get.number(card);
+			const canGain = Array.isArray(trigger.cards) && trigger.cards.some((c) => get.itemtype(c) === "card");
+			const gainVal = canGain ? Math.max(3, get.value(card, player)) : 0;
+			let bestPair = null;
+			let bestNet = -Infinity;
+			for (let i = 0; i < cands.length; i++) {
+				for (let j = i + 1; j < cands.length; j++) {
+					const a = cands[i],
+						b = cands[j];
+					const costVal = get.value(a, player) + get.value(b, player);
+					const na = get.number(a),
+						nb = get.number(b);
+					const bracketed = n >= Math.min(na, nb) && n <= Math.max(na, nb);
+					const net = threat * 2 + (bracketed ? gainVal : 0) - costVal;
+					if (net > bestNet) {
+						bestNet = net;
+						bestPair = [a, b];
+					}
+				}
+			}
+			const minThreshold = ally.hp <= 1 ? -4 : 0;
 			event.result = await player
 				.chooseCard("he", 2, `谏强：弃置两张与${get.translation(card)}颜色不同的牌并取消之`, (c) => get.color(c) != get.color(card))
-				.set("ai", (c) => (get.value(card) > get.value(c) ? 6 - get.value(c) : -get.value(c)))
+				.set("bestPair", bestNet >= minThreshold ? bestPair : null)
+				.set("ai", (c) => {
+					const bp = get.event().bestPair;
+					if (!bp) return -1;
+					return bp.includes(c) ? 10 : -1;
+				})
 				.forResult();
 		},
 		async content(event, trigger, player) {
@@ -8113,8 +8440,22 @@ threed_danggu: {
 			}
 		},
 		ai: {
-			order: 5,
-			result: { player: 1 },
+			order: 1.2,
+			result: {
+				player(player) {
+					const st = player.storage.threed_dianluan_used;
+					const used = st && st.turn == game.phaseNumber ? st.used : {};
+					if (used.back || used.front) return 0;
+					if (player.isTurnedOver()) {
+						if (player.hp <= 1 && !player.hasCard("tao", "h") && !player.hasSkillTag("nodie")) return -10;
+						return player.hp >= 3 || (player.hp === 2 && player.countCards("h") >= 2) || player.hasCard("tao", "h")
+							? 2
+							: 0;
+					}
+					if (!player.isDamaged()) return 0;
+					return player.hp <= 1 || player.getDamagedHp() >= 2 ? 1.5 : 0;
+				},
+			},
 		},
 	},
 	// ===== 献艳（3D17J009 神·董卓）=====
@@ -8183,7 +8524,13 @@ threed_danggu: {
 					order: 5,
 					result: {
 						target(player, target) {
-							return get.attitude(player, target) > 0 ? 1 : 0;
+							if (get.attitude(player, target) <= 0) return 0;
+							const femaleId = target?.storage?.threed_lanjiao_map?.[target.hp];
+							if (!femaleId) return 0;
+							const fRank = get.rank(femaleId, true);
+							const mRank = get.rank(player.name1, true);
+							if (fRank > mRank + 0.5) return 2;
+							return player.countCards("h") <= 1 && fRank >= mRank ? 1 : 0;
 						},
 					},
 				},
@@ -8214,6 +8561,18 @@ threed_danggu: {
 			delete player.storage.threed_shentan_markused;
 		},
 		group: ["threed_shentan_recover"],
+		ai: {
+			effect: {
+				player_use(card, player, target) {
+					if (typeof card !== "object" || card.name !== "sha" || get.natureList(card).length) return;
+					if (!target || target === player || get.attitude(player, target) >= 0) return;
+					if (target.countCards("h") === 0) return [1, 0, 1.8, 0];
+					if (target.isHealthy()) return [1, 0, 1.6, 0];
+					if (target.countCards("h") >= 2) return [1, 0, 0.4, 0];
+					return [1, 0, 1.2, 0];
+				},
+			},
+		},
 		subSkill: {
 			recover: {
 				charlotte: true,
@@ -8253,7 +8612,11 @@ threed_danggu: {
 					get.prompt("threed_gongyun"),
 					canConvert ? "弃置一张牌，然后获得一枚“阴阳鱼”标记，或将你的一枚“阴阳鱼”标记改为“珠联璧合”标记" : "弃置一张牌，然后获得一枚“阴阳鱼”标记"
 				)
-				.set("ai", (card) => 6 - get.value(card))
+				.set("ai", (card) => {
+					const me = get.player();
+					const bonus = me.countMark("threed_yinyang_mark") > 0 ? 1 : 0;
+					return 6 + bonus - get.value(card, me);
+				})
 				.forResult();
 		},
 		async content(event, trigger, player) {
@@ -8318,7 +8681,7 @@ threed_danggu: {
 					}
 				},
 				ai: {
-					order: 1,
+					order: 7.5,
 					result: { player: 1 },
 				},
 			},
@@ -8340,7 +8703,7 @@ threed_danggu: {
 					return player.hasMark("threed_zhulianbihe_mark") && !(player.hasSkill("threed_shentan") && player.storage.threed_shentan_markused === game.roundNumber);
 				},
 				ai: {
-					order: 5,
+					order: 1.5,
 					save: true,
 					skillTagFilter(player, tag) {
 						if (tag != "save") return false;
@@ -8366,7 +8729,7 @@ threed_danggu: {
 				async cost(event, trigger, player) {
 					event.result = await player
 						.chooseBool(get.prompt("threed_gongyun_hand"), "是否弃置一枚【阴阳鱼】标记，使本回合的手牌上限+2？")
-						.set("ai", () => player.needsToDiscard() > 0)
+						.set("ai", () => get.player().needsToDiscard() > 0)
 						.forResult();
 				},
 				async content(event, trigger, player) {
@@ -8418,7 +8781,14 @@ threed_danggu: {
 		async cost(event, trigger, player) {
 			event.result = await player
 				.chooseCard("h", 1, get.prompt("threed_xijian"), (card) => get.color(card) == "black" && get.player().hasUseTarget(get.autoViewAs({ name: "diaohulishan", isCard: true }, [card])))
-				.set("ai", (card) => 5 - get.value(card))
+				.set("ai", (card) => {
+					const me = get.player();
+					const vcard = get.autoViewAs({ name: "diaohulishan", isCard: true }, [card]);
+					const useVal = me.getUseValue(vcard);
+					const hasAllySieged = game.hasPlayer((cur) => cur.sieged?.() && get.attitude(me, cur) > 0);
+					if (useVal <= 0 && !hasAllySieged) return -1;
+					return 5.5 - get.value(card, me) + Math.max(0, useVal * 0.5);
+				})
 				.forResult();
 		},
 		async content(event, trigger, player) {
@@ -8433,7 +8803,23 @@ threed_danggu: {
 			const res = await player
 				.chooseTarget("息肩：选择一个队列中的一名角色，该队列的所有角色各摸一张牌", (card2, player2, target) => get.event().inl.includes(target))
 				.set("inl", inlinePlayers)
-				.set("ai", (target) => get.attitude(player, target))
+				.set("ai", (target) => {
+					const me = get.player();
+					const queue = [target];
+					let walk = target;
+					while (true) {
+						walk = walk.getNext();
+						if (!walk || walk == target || queue.includes(walk) || !walk.isFriendOf(target) || typeof walk.inline != "function" || !walk.inline()) break;
+						queue.push(walk);
+					}
+					walk = target;
+					while (true) {
+						walk = walk.getPrevious();
+						if (!walk || walk == target || queue.includes(walk) || !walk.isFriendOf(target) || typeof walk.inline != "function" || !walk.inline()) break;
+						queue.push(walk);
+					}
+					return queue.reduce((sum, p) => sum + get.attitude(me, p), 0);
+				})
 				.forResult();
 			const head = res && res.targets && res.targets[0];
 			if (!head) return;
@@ -8482,6 +8868,24 @@ threed_danggu: {
 		async content(event, trigger, player) {
 			trigger.num++;
 		},
+		ai: {
+			effect: {
+				player_use(card, player, target) {
+					if (get.mode() !== "guozhan" || typeof card !== "object" || !get.tag(card, "damage")) return;
+					if (!target || target == player || typeof target.sieged != "function" || !target.sieged()) return;
+					player._threed_baxiang_checking = true;
+					let naturalRange = false;
+					try {
+						naturalRange = player.inRange(target);
+					} finally {
+						delete player._threed_baxiang_checking;
+					}
+					if (naturalRange && !player.hasSkillTag("jueqing", false, target)) {
+						return [1, 0, 1.5, 0];
+					}
+				},
+			},
+		},
 	},
 	// ===== 果毅（3D16J003 邓方）——子代理实现、主代理合并 =====
 	// 描述：出牌阶段限一次，你可以令一名角色摸一张牌并选择一项：1.展示并交给你两张牌，你本回合只能使用这些颜色的牌；2.你本回合使用牌后，可以弃置其一张牌。
@@ -8521,7 +8925,23 @@ threed_danggu: {
 				}
 			}
 			if (index === 0) {
-				const give = await target.chooseCard("he", 2, true, `果毅：请展示并交给${get.translation(player)}两张牌`).forResult();
+				const give = await target
+					.chooseCard("he", 2, true, `果毅：请展示并交给${get.translation(player)}两张牌`)
+					.set("guoyiSrc", player)
+					.set("ai", (card) => {
+						const me = get.player();
+						const src = get.event().guoyiSrc;
+						const att = get.attitude(me, src);
+						let score = 6 - get.value(card, me);
+						if (ui.selected.cards.length) {
+							const c0 = get.color(ui.selected.cards[0], me);
+							const c1 = get.color(card, me);
+							if (att >= 0) score += c1 !== c0 ? 3 : -1;
+							else score += c1 === c0 ? 3 : -2;
+						}
+						return score;
+					})
+					.forResult();
 				const cards2 = give.cards;
 				if (cards2 && cards2.length) {
 					await target.showCards(cards2, `果毅：${get.translation(target)}展示了牌`);
@@ -8559,8 +8979,11 @@ threed_danggu: {
 					if (target.countCards("h") >= 1) {
 						return eff + 8;
 					}
-					// 空手敌方：摸1后仍执行不了选项一，只能吃一个几乎无效的授权
-					return eff + 1;
+					if (player.hasCard((c) => c.name !== "wuzhong" && player.hasUseTarget(c), "h")) {
+						return eff + 4;
+					}
+					// 空手敌方且无后续牌可用：摸1后收益不划算
+					return eff;
 				},
 			},
 		},
@@ -8820,17 +9243,15 @@ threed_danggu: {
 					if (!target.countCards("h")) {
 						return 0;
 					}
-					// 交换本体近似中性（双方各选所交之牌）；首次发动其摸一张牌：友方加分、敌方减分
-					let value = att * 2;
-					// 敌方手牌越多，其被迫交出至少一张、庞淯择低交出的稀释收益越大
-					if (att < 0 && target.countCards("h") >= 2) {
-						value += target.countCards("h");
+					const usedList = player2.storage.threed_minglie_used || [];
+					const isFirst = !usedList.includes(target.playerid);
+					if (att > 0) {
+						let val = att + 2 + (isFirst ? 2 : 0);
+						if (player2.hasCard((card) => get.value(card, player2) < 4, "h")) val += 1;
+						return val;
 					}
-					// 友方：有低值手牌可换出时为正收益
-					if (att > 0 && player2.countCards("h", (card) => get.value(card) < 3.5)) {
-						value += 1;
-					}
-					return value;
+					const minMyVal = Math.min(...player2.getCards("h").map((c) => get.value(c, player2)));
+					return (isFirst ? -2 : 0) + (minMyVal <= 3.5 && target.countCards("h") >= 3 ? 3 : -3);
 				})
 				.forResult();
 		},
@@ -8841,7 +9262,22 @@ threed_danggu: {
 			}
 			// 双方各选择至少一张手牌互换（原生蓄志 xvzhi chooseCardOL 同款；结果按 list 顺序对齐）
 			const next = player.chooseCardOL([player, target], "h", true, [1, Infinity], `铭烈：请选择你要交出的手牌（至少一张，将与${get.translation(target)}互换）`, "allowChooseAll");
-			next.set("ai", (card) => -get.value(card));
+			next.set("ai", (card) => {
+				const me = get.player();
+				return card.name === "du" ? 5 : -get.value(card, me);
+			});
+			next.set("aiCard", (cur) => {
+				const hs = cur
+					.getCards("h")
+					.slice()
+					.sort((a, b) => {
+						const va = a.name === "du" ? -5 : get.value(a, cur);
+						const vb = b.name === "du" ? -5 : get.value(b, cur);
+						return va - vb;
+					});
+				const dus = hs.filter((c) => c.name === "du");
+				return { bool: true, cards: dus.length ? dus : [hs[0]] };
+			});
 			next._args.remove("glow_result");
 			const result = await next.forResult();
 			if (!Array.isArray(result) || !result[0]?.cards?.length || !result[1]?.cards?.length) {
@@ -10828,7 +11264,7 @@ threed_danggu: {
 					if (shas.length > 1) {
 						const res = await player
 							.chooseCardButton(shas, `荧谈：选择获得其中一张【杀】`, true)
-							.set("ai", (button) => get.value(button.link))
+							.set("ai", (button) => get.value(button.link, get.player()))
 							.forResult();
 						gainCards = res?.links?.length ? res.links : [shas[0]];
 					}
@@ -10964,7 +11400,12 @@ threed_danggu: {
 					.chooseTarget(`掖反：获得并展示一名手牌多于你的角色的一张牌`, (card, player2, target) => {
 						return target != player2 && target.countCards("h") > player2.countCards("h") && target.hasGainableCards(player2, "he");
 					})
-					.set("ai", (target) => 1 - get.attitude(player, target) + 0.01 * target.countCards("h"))
+					.set("ai", (target) => {
+						const me = get.player();
+						const att = get.attitude(me, target);
+						if (att >= 0) return -1;
+						return -att + 0.05 * target.countCards("h");
+					})
 					.forResult();
 				if (!targetRes?.bool || !targetRes.targets?.length) {
 					break;
@@ -10977,7 +11418,7 @@ threed_danggu: {
 				}
 				const cardRes = await player
 					.choosePlayerCard("he", target, true, `掖反：获得并展示${get.translation(target)}的一张牌`)
-					.set("ai", (button) => get.value(button.link))
+					.set("ai", get.buttonValue)
 					.forResult();
 				const card = cardRes?.cards?.[0];
 				if (!card) {
@@ -11023,9 +11464,19 @@ threed_danggu: {
 			}
 		},
 		ai: {
-			order: 7.5,
+			order: 0.5,
 			result: {
-				player: 1,
+				player(player) {
+					return game.hasPlayer(
+						(current) =>
+							current != player &&
+							get.attitude(player, current) < 0 &&
+							current.countCards("h") > player.countCards("h") &&
+							current.hasGainableCards(player, "he")
+					)
+						? 1
+						: 0;
+				},
 			},
 		},
 		onremove(player, skill) {
@@ -11121,7 +11572,7 @@ threed_danggu: {
 						)
 						.set("ai", (button) => {
 							const current = _status.event.player;
-							return current.getUseValue(button.link) || 0.01;
+							return current.getUseValue(button.link);
 						})
 						.forResult();
 					const card = result?.bool && result.links?.length ? result.links[0] : null;
@@ -11206,9 +11657,13 @@ threed_danggu: {
 				if (!player.isIn() || player.hp <= 0) break;
 				const again = await player
 					.chooseBool(`疑决：是否重复流程（再次亮出牌堆顶${player.hp}张牌）？`)
+					.set("roundGuard", roundGuard)
 					.set("ai", () => {
-						// 简单 AI：血还有余量且牌堆/弃牌堆还有牌就倾向继续（重复=多一次用牌/给队友拿牌的机会）
-						return player.hp > 1 && ui.cardPile.childNodes.length + ui.discardPile.childNodes.length > 0;
+						const me = get.player();
+						const evt = get.event();
+						if ((evt.roundGuard || 0) >= 5) return false;
+						if (ui.cardPile.childNodes.length + ui.discardPile.childNodes.length <= 0) return false;
+						return me.hp === 1 || me.hp >= 3 || me.hasCard("tao", "h");
 					})
 					.forResult();
 				if (!again?.bool) break;
@@ -11419,9 +11874,12 @@ threed_danggu: {
 				.set("prompt", "末焱：亮出牌堆顶三张牌，令一名角色选择并获得其中至少一张牌")
 				.set("ai", (target) => {
 					const player2 = get.player();
-					// 对自己：得牌 + 挨打加成都归自己，收益最高；队友次之；敌人排最后
-					if (target == player2) return 10;
-					return get.attitude(player2, target);
+					if (target == player2) {
+						return player2.hp >= 3 || player2.countCards("h") >= 3 ? 10 : 3;
+					}
+					const att = get.attitude(player2, target);
+					if (att > 0 && target.hp >= 3 && target.countCards("h") >= 2) return att + 4;
+					return att > 0 ? att : -2;
 				})
 				.forResult();
 			event.result = {
@@ -11443,11 +11901,13 @@ threed_danggu: {
 			const result = await target
 				.chooseButton(["末焱：获得其中至少一张牌", gains], [1, gains.length], true)
 				.set("ai", (button) => {
+					const me = get.player();
 					const selected = ui.selected.buttons;
-					if (!selected.length) return get.value(button.link);
-					// 顺序贪心：剩下的不值得就别多抓（照 jsrg_new_lirang 的 ai）
+					const val = get.value(button.link, me);
+					if (!selected.length) return val;
+					if (me.hp <= 2 && me.countCards("h") + selected.length <= 2 && val < 7) return -1;
 					if (get.event().gains.length <= selected.length + 1) return 0;
-					return get.value(button.link);
+					return val;
 				})
 				.set("gains", gains)
 				.set("complexSelect", true)
@@ -11577,8 +12037,17 @@ threed_danggu: {
 						.set("ai", () => {
 							const me = get.player();
 							const t = get.event().target;
-							// 推迟不会让伤害变少，收益只在「帮队友撑过本回合的濒死」；对敌人推迟纯属资敌
-							return !!t && get.attitude(me, t) > 0;
+							const trig = get.event().getTrigger();
+							if (!t || !trig) return false;
+							const att = get.attitude(me, t);
+							const boosted = me.hasSkill("threed_kuangnan_boost");
+							const num = trig.num || 1;
+							if (att < 0) return boosted && get.damageEffect(t, trig.source, me, trig.nature) > 0;
+							if (att > 0) {
+								if (boosted && t.hp > num) return false;
+								return t.hp <= num || (t.hp + t.hujia <= num + 1 && num >= 2);
+							}
+							return false;
 						})
 						.set("target", target)
 						.forResult();
@@ -11624,8 +12093,13 @@ threed_danggu: {
 						.set("ai", () => {
 							const me = get.player();
 							const t = get.event().target;
-							// 推迟回复通常没收益；只在敌方靠这次回复脱困时划算（让它回合结束才回血）
-							return !!t && get.attitude(me, t) < 0 && t.hp <= 1;
+							if (!t) return false;
+							const att = get.attitude(me, t);
+							if (att < 0) return t.hp <= 1 || t.isDying();
+							if (att > 0 && me.hasSkill("threed_kuangnan_boost")) {
+								return t.hp > 1 && t.getDamagedHp() >= 2;
+							}
+							return false;
 						})
 						.set("target", target)
 						.forResult();
@@ -11707,7 +12181,11 @@ threed_danggu: {
 					(card, player2, target) => target.isIn() && list.includes(target) && target.isDamaged(),
 					false
 				)
-				.set("ai", (target) => get.attitude(player, target) * (target.hp < 2 ? 2 : 1))
+				.set("ai", (target) => {
+					const me = get.player();
+					const ownerAtt = get.attitude(me, owner);
+					return get.recoverEffect(target, me, me) * (ownerAtt < 0 ? 1.3 : 1);
+				})
 				.forResult();
 			const target = result?.bool ? result.targets?.[0] : null;
 			if (!target) {
@@ -11983,7 +12461,15 @@ threed_danggu: {
 		// 用顶层 filterTarget/selectTarget 让引擎自动选「一名其他角色」执行者（与谤讥等本扩主动技同构），
 		// 不要把选目标塞进 content —— enable:phaseUse 主动技靠顶层 filterTarget 才稳定弹出目标选择。
 		filterTarget(card, player, target) {
-			return target != player && target.isIn();
+			if (target == player || !target.isIn()) return false;
+			if (
+				(!player.isUnderControl(true) || _status.auto) &&
+				player.storage.threed_zhishu2_tried?.phase === game.phaseNumber &&
+				player.storage.threed_zhishu2_tried.targets.includes(target.playerid)
+			) {
+				return false;
+			}
+			return true;
 		},
 		selectTarget: 1,
 		filter(event, player) {
@@ -11996,6 +12482,10 @@ threed_danggu: {
 		async content(event, trigger, player) {
 			const target = event.target;
 			if (!target?.isIn()) return;
+			if (player.storage.threed_zhishu2_tried?.phase !== game.phaseNumber) {
+				player.storage.threed_zhishu2_tried = { phase: game.phaseNumber, targets: [] };
+			}
+			player.storage.threed_zhishu2_tried.targets.add(target.playerid);
 			player.logSkill("threed_zhishu2", target);
 			// ① 令其使用一张牌（任意类型，不受标记限制）
 			const useResult = await target
@@ -12096,8 +12586,19 @@ threed_danggu: {
 			lib.threed_zhishu2.disable(player);
 		},
 		ai: {
-			order: 6,
-			result: { player: 2 },
+			order: 5,
+			result: {
+				player: 2,
+				target(player, target) {
+					if (!target || !target.isIn() || target.countCards("h") === 0) return 0;
+					const att = get.attitude(player, target);
+					if (att <= 0) return -2;
+					return target.countCards("h") >= 2 || target.isDamaged() ? 3 : 1.5;
+				},
+			},
+		},
+		onremove(player) {
+			delete player.storage.threed_zhishu2_tried;
 		},
 		subSkill: {
 			// 「本阶段直疏失效」的载体：只负责 disableSkill/enableSkill 的机制，不需要可见 mark。
@@ -12136,6 +12637,16 @@ threed_danggu: {
 			await player.recover();
 		},
 		ai: {
+			effect: {
+				player_use(card, player, target) {
+					if (typeof card === "object" && card.name === "sha" && player.isMinHandcard()) {
+						if (player.isMinHp()) {
+							return [0, get.recoverEffect(player, player, player) + 1.5, 0, 0];
+						}
+						return [1, 1];
+					}
+				},
+			},
 			threaten: 1.2,
 		},
 	},
@@ -12176,9 +12687,9 @@ threed_danggu: {
 				.set("prompt2", "视为拥有〖仇国〗直到其回合开始；或视为拥有〖黩武〗直到你回合结束")
 				.set("ai", () => {
 					const me = get.player();
-					// 黩武＝当场就能拿牌换伤害；仇国要等到下一次【杀】才可能生效
-					if (_status.currentPhase == me) return "黩武";
-					return Math.random() < 0.6 ? "黩武" : "仇国";
+					if (_status.currentPhase == me) return me.hp >= 2 && me.countCards("he") >= 2 ? "黩武" : "仇国";
+					if (me.isMinHandcard() || me.isMinHp() || me.countCards("h") <= 2) return "仇国";
+					return me.countCards("h") >= 3 && me.hp >= 2 ? "黩武" : "仇国";
 				})
 				.forResult();
 			const picked = result?.control == "黩武" ? "黩武" : "仇国";
@@ -12281,23 +12792,26 @@ threed_danggu: {
 			return need.some((name) => lib.threedZhangchuanCan(player, name, event));
 		},
 		check(card) {
+			const me = get.player();
 			const event = _status.event;
-			if (event.type === "wuxie") return 9 - get.value(card);
-			return 6 - get.value(card);
+			if (event.type === "wuxie") return 8.5 - get.value(card, me);
+			return (me.hp <= 1 ? 9.5 : 7.5) - get.value(card, me);
 		},
 		prompt: "障川：将一张场上颜色最多的颜色的牌当【无懈可击】或【闪】使用或打出",
 		ai: {
 			// 「使用或打出」双用：两个标签都不拒 arg（印牌类技能标准.md §4）
 			respondShan: true,
 			skillTagFilter(player) {
-				return lib.threedZhangchuanCan(player, "shan", _status.event) || player.hasCards("hs", "shan");
+				const maxColor = lib.threedZhangchuanColor();
+				if (!maxColor) return false;
+				return player.hasCard((card) => lib.threedZhangchuanFilterCard(card, player), "hes");
 			},
 			order(item, player) {
 				const event = _status.event;
 				// 打出窗的 _status.event.type 是 undefined ⇒ 认 event.name
-				if (event?.name === "chooseToRespond") return 5;
+				if (event?.name === "chooseToRespond") return 3.2;
 				if (event?.type === "wuxie") return 8;
-				return 5;
+				return 3.2;
 			},
 			useful: -1,
 			value: -1,
@@ -12344,10 +12858,17 @@ threed_danggu: {
 							if (!targetx?.isIn() || targetx === player2) return 0;
 							const att = get.attitude(player2, targetx);
 							if (att <= 0) return 0;
-							// 手里只有一张真【闪】时留着自保；用障川素材代打不心疼
 							const shan = player2.countCards("h", (card) => get.name(card, player2) === "shan");
-							if (shan >= 2 || att > 2) return 1;
-							return lib.threedZhangchuanColor() ? 1 : 0;
+							if (shan >= 2) return 1;
+							if (shan === 1) {
+								return player2.hp >= 2 && (targetx.hp <= 1 || targetx.hp < player2.hp);
+							}
+							if (!lib.threedZhangchuanColor()) return 0;
+							const maxKeepVal = targetx.hp <= 1 ? 9 : 7;
+							return player2.hasCard(
+								(c) => lib.threedZhangchuanFilterCard(c, player2) && get.value(c, player2) < maxKeepVal,
+								"hes"
+							);
 						})
 						.forResult();
 					if (!go?.bool) return;
@@ -12360,7 +12881,7 @@ threed_danggu: {
 						const pick = await player
 							.chooseCard("hs", 1, true, `障川：选择一张【闪】代替${get.translation(target)}使用或打出`)
 							.set("filterCard", (card) => real.includes(card))
-							.set("ai", (card) => 6 - get.value(card))
+							.set("ai", (card) => 7 - get.value(card, get.player()))
 							.forResult();
 						if (!pick?.bool || !pick.cards?.length) return;
 						cards = pick.cards.slice();
@@ -12374,7 +12895,7 @@ threed_danggu: {
 								`障川：将一张场上颜色最多的颜色的牌当【闪】代替${get.translation(target)}使用或打出`,
 							)
 							.set("filterCard", (card) => mats.includes(card))
-							.set("ai", (card) => 6 - get.value(card))
+							.set("ai", (card) => 7 - get.value(card, get.player()))
 							.forResult();
 						if (!pick?.bool || !pick.cards?.length) return;
 						cards = pick.cards.slice();
@@ -12436,6 +12957,15 @@ threed_danggu: {
 			// 「需不少于其它牌」：至少要能把「不能转化的牌」置到不少于总数的一半
 			return legal.length >= all.length - legal.length;
 		},
+		check(event, player) {
+			const all = player.getCards("h");
+			const legal = all.filter((card) => !lib.threedZhangchuanFilterCard(card, player));
+			if (legal.length === all.length) {
+				if (all.length === 1 && player.hp <= 1 && get.name(all[0], player) === "tao") return false;
+				return all.length >= 2 || player.isDamaged();
+			}
+			return all.length >= 4 && legal.length >= 3;
+		},
 		async content(event, trigger, player) {
 			const all = player.getCards("h");
 			// ① 展示手牌
@@ -12450,7 +12980,14 @@ threed_danggu: {
 					cards: legal,
 					selectCard: [low, legal.length],
 				})
-				.set("ai", (card) => 6 - get.value(card))
+				.set("allLen", all.length)
+				.set("legalLen", legal.length)
+				.set("ai", (card) => {
+					const me = get.player();
+					const evt = get.event();
+					if (evt.legalLen === evt.allLen) return 12 - get.value(card, me);
+					return 6 - get.value(card, me);
+				})
 				.forResult();
 			const cards = result?.bool ? (result.cards || []).filter((card) => legal.includes(card)) : [];
 			if (cards.length < low) return;
@@ -12539,6 +13076,9 @@ threed_danggu: {
 					position: "x",
 					selectCard: 1,
 					viewAs: { name, isCard: true },
+					check(card) {
+						return 10 - get.value(card, get.player()) * 0.1;
+					},
 					// ② 目标层的放宽（描述是「可以」，不是「只能」）。
 					//    ⚠️ parent filter 链（lib.filter.targetEnabled, index.js:11390-11406）会先问 playerEnabled，
 					//    只要它返回值 !== "unchanged" 就直接 Boolean(它) 短路掉牌自身 filterTarget。
@@ -12571,8 +13111,8 @@ threed_danggu: {
 			},
 			order(item, player) {
 				const event = _status.event;
-				if (event?.name === "chooseToRespond") return 5;
-				if (player.getExpansions("threed_xingbian").length) return 7;
+				if (event?.name === "chooseToRespond") return 3.5;
+				if (player?.getExpansions("threed_xingbian").length) return 3.8;
 				return 1;
 			},
 			result: { player: 1 },
@@ -12691,7 +13231,12 @@ threed_danggu: {
 					`你当前为${state}态（手牌包含${get.cnNumber(lib.threedLanghuaiSuitCount(player))}种花色），本阶段摸牌数将改为${get.cnNumber(num)}`
 				)
 				.set("frequentSkill", "threed_langhuai")
-				.set("choice", num >= (trigger.num || 0))
+				.set("ai", () => {
+					const me = get.player();
+					if (me.hasSkillTag("nodraw")) return false;
+					const trig = get.event().getTrigger();
+					return num >= (trig?.num || 2);
+				})
 				.forResult();
 			if (!result?.bool) {
 				event.result = { bool: false };
@@ -12763,6 +13308,7 @@ threed_danggu: {
 					"若如此做，此回合结束时你须选择一项：将这四张牌以任意顺序置于牌堆底；或令“朗怀”和“玄论”删除“可以”，删除该选项"
 				)
 				.set("frequentSkill", "threed_xuanlun")
+				.set("ai", () => true)
 				.forResult();
 			if (!result?.bool) {
 				event.result = { bool: false };
@@ -12789,6 +13335,16 @@ threed_danggu: {
 				});
 		},
 		ai: {
+			maixie: true,
+			maixie_hp: true,
+			effect: {
+				target(card, player, target) {
+					if (get.tag(card, "damage") && !player.hasSkillTag("jueqing", false, target)) {
+						if (target.hp <= 1) return;
+						return [1, 0.8];
+					}
+				},
+			},
 			threaten: 1.2,
 		},
 	},
@@ -12819,7 +13375,18 @@ threed_danggu: {
 			const result = await player
 				.choosePlayerCard(target, "h", [1, y], "visible", true)
 				.set("prompt", `祛寒：请展示${get.translation(target)}一至${get.cnNumber(y)}张手牌`)
-				.set("ai", (button) => -get.value(button.link))
+				.set("ai", (button) => {
+					const me = get.player();
+					const tar = get.event().target;
+					const suit = get.suit(button.link, tar);
+					if ((ui.selected.buttons || []).length >= 1) return -1;
+					const matches = me
+						.getCards("he")
+						.filter((c) => lib.filter.cardDiscardable(c, me) && suit && suit !== "none" && get.suit(c, me) === suit);
+					if (!matches.length) return -10;
+					const minCost = Math.min(...matches.map((c) => get.value(c, me)));
+					return 100 - minCost;
+				})
 				.forResult();
 			const shown = (result?.cards || []).slice(0);
 			if (!shown.length) return;
@@ -12835,7 +13402,7 @@ threed_danggu: {
 			}
 			const discardResult = await player
 				.chooseToDiscard("he", true, 1, (card) => suits.includes(get.suit(card, player)), "祛寒：请弃置一张与展示牌花色相同的牌，令其回复1点体力")
-				.set("ai", (card) => 5 - get.value(card))
+				.set("ai", (card) => 6.5 - get.value(card, get.player()))
 				.forResult();
 			if (!discardResult?.cards?.length) {
 				player.tempBanSkill("threed_quhan", ["phaseAfter", "phaseBeforeStart"]);
@@ -12850,6 +13417,7 @@ threed_danggu: {
 			result: {
 				target(player, target) {
 					if (!lib.skill.threed_quhan.filterTarget(null, player, target)) return 0;
+					if (player.countDiscardableCards(player, "he") <= 0) return 0;
 					return get.recoverEffect(target, player, player) - 1.2;
 				},
 			},
@@ -12877,7 +13445,23 @@ threed_danggu: {
 					return get.event().range.includes(target);
 				})
 				.set("range", others.filter((current) => current.countCards("h") == min))
-				.set("ai", (target) => get.attitude(get.player(), target))
+				.set("ai", (target) => {
+					const me = get.player();
+					const mySuits = new Set(
+						me
+							.getCards("h")
+							.map((c) => get.suit(c, me))
+							.filter((s) => s && s !== "none")
+					);
+					if (mySuits.size >= 4) return -10;
+					const hasAlly = game.hasPlayer(
+						(current) => current !== me && current.isIn() && get.attitude(current, me) > 0 && current.countCards("he") > 0
+					);
+					if (!hasAlly) return -10;
+					const att = get.attitude(me, target);
+					if (att > 0) return att + 5;
+					return mySuits.size <= 2 ? 1 : -5;
+				})
 				.forResult();
 			if (!result?.bool || !result.targets?.length) {
 				event.result = { bool: false };
@@ -12915,8 +13499,8 @@ threed_danggu: {
 						.set("suits", suits.slice(0))
 						.set("ai", (card) => {
 							const giver = get.player();
-							// 友方才愿意交（挑便宜的牌做）；敌对方不出牌
-							return get.attitude(giver, get.event().target) > 0 ? 5 - get.value(card) : -5;
+							// 友方摸两张回报高，便宜及中等牌皆可交；敌方不交
+							return get.attitude(giver, get.event().target) > 0 ? 11 - get.value(card, giver) : -5;
 						})
 						.forResult();
 					if (!result?.bool || !result.cards?.length) continue;
@@ -13029,18 +13613,19 @@ threed_danggu: {
 			return roles.some((current) => current && current.isIn() && current.countCards("hej") > 0);
 		},
 		async cost(event, trigger, player) {
-			// 「可」→ 是否发动：若有涉及敌方角色则倾向发动，全友方则不发动
+			// 「可」→ 是否发动：若有涉及敌方角色或友方判定区有牌则倾向发动
 			const roles = [trigger.player, trigger.target].filter((current) => current && current.isIn());
 			const player2 = player;
-			const hasEnemy = roles.some((current) => {
+			const hasTargetValue = roles.some((current) => {
 				if (current === player2) {
-					return false;
+					return current.getCards("j").some((c) => get.effect(current, c, current, player2) < 0);
 				}
-				return get.attitude(player2, current) < 0;
+				if (get.attitude(player2, current) < 0) return current.countCards("hej") > 0;
+				return current.getCards("j").some((c) => get.effect(current, c, current, player2) < 0);
 			});
 			const result = await player
 				.chooseBool(get.prompt2("threed_jianjun"), "选择这些角色区域里的共计至多三张牌")
-				.set("ai", () => hasEnemy)
+				.set("ai", () => hasTargetValue)
 				.forResult();
 			event.result = { bool: !!result?.bool, cost_data: { roles: roles.map((current) => current) } };
 		},
@@ -13048,6 +13633,17 @@ threed_danggu: {
 			// 「这些角色」＝ 使用者与目标，顺序固定 [使用者, 目标]，保证「依次令这些角色」
 			const roles = [trigger.player, trigger.target].filter((current) => current && current.isIn());
 			player.logSkill("threed_jianjun", roles);
+			const scoreCard = (me, t, card) => {
+				const pos = get.position(card);
+				const att = get.attitude(me, t);
+				if (pos === "j") return -get.effect(t, card, t, me);
+				if (pos === "e") {
+					if (t === me || att >= 0) return -get.equipValue(card, t);
+					return get.equipValue(card, t) + 1;
+				}
+				if (att >= 0) return -2;
+				return get.is.shownCard(card) ? get.value(card, t) + 2 : 1.5;
+			};
 			// —— 多角色多张共选：共计至多三张，按角色循环，num 递减 ——
 			let num = 3;
 			/** @type {Map<any, any[]>} 角色 → 其被选中的牌 */
@@ -13068,10 +13664,11 @@ threed_danggu: {
 					})
 					.set("ai", (target) => {
 						const player2 = get.player();
-						if (target === player2) {
-							return -1;
-						}
-						return get.attitude(player2, target) < 0 ? 5 : 1;
+						const picked = selected.get(target) || [];
+						const avail = target.getCards("hej").filter((c) => !picked.includes(c));
+						if (!avail.length) return 0;
+						const best = Math.max(...avail.map((c) => scoreCard(player2, target, c)));
+						return best > 0 ? best : 0;
 					})
 					.forResult();
 				if (!result?.bool) {
@@ -13083,15 +13680,7 @@ threed_danggu: {
 					.choosePlayerCard(target, true, "hej", [1, num], `渐军：选择${get.translation(target)}区域内的牌（最多${num}张）`)
 					.set("jianjunPicked", picked)
 					.set("filterButton", (button) => !get.event().jianjunPicked.includes(button.link))
-					.set("ai", (button) => {
-						const player2 = get.player();
-						const t = get.event().target;
-						const val = get.buttonValue(button);
-						if (t === player2) {
-							return -val;
-						}
-						return get.attitude(player2, t) < 0 ? val : -val;
-					})
+					.set("ai", (button) => scoreCard(get.player(), get.event().target, button.link))
 					.forResult();
 				const cards = takeResult?.cards ?? [];
 				if (!cards.length) {
@@ -13369,8 +13958,21 @@ threed_danggu: {
 					forced: true,
 					selectButton: [1, choosable.length],
 					ai(button) {
-						// 优先拿敌人价值高的牌。
-						return get.value(button.link);
+						const me = get.player();
+						const owner = get.owner(button.link);
+						const val = get.value(button.link, owner || me);
+						if (owner && get.attitude(me, owner) > 0) {
+							if (val < 0) return -5;
+							const myJunk = me.getCards("he").some((c) => get.value(c, me) < 4);
+							return myJunk && val < 5 ? 1 : -2;
+						}
+						const myVals = me
+							.getCards("he")
+							.map((c) => get.value(c, me))
+							.sort((a, b) => a - b);
+						const idx = (ui.selected.buttons || []).length;
+						if (idx > 0 && idx < myVals.length && val <= myVals[idx] + 0.5) return -1;
+						return val;
 					},
 				})
 				.set("closeDialog", true)
@@ -13390,8 +13992,25 @@ threed_danggu: {
 				.set("dialogcontrol", true)
 				.set("prompt", "狼志：选择一项")
 				.set("ai", () => {
-					// 若失去「狼志」代价可接受（能拿下更多高价值牌），选二；否则选一。
-					return 0;
+					const myVals = player
+						.getCards("he")
+						.map((c) => get.value(c, player))
+						.sort((a, b) => a - b);
+					let idx = 0;
+					let giveCost = 0;
+					for (const [owner, cards] of owners) {
+						const att = get.attitude(player, owner);
+						for (let i = 0; i < cards.length; i++) {
+							const v = idx < myVals.length ? myVals[idx++] : 0;
+							if (att < 0) giveCost += Math.max(0, v) * 1.8;
+							else if (att > 0) giveCost += Math.max(0, v) * 0.3;
+							else giveCost += Math.max(0, v);
+						}
+					}
+					const qunAllies = game.countPlayer((p) => p !== player && p.isIn() && p.group === "qun" && get.attitude(player, p) > 0);
+					let keepVal = player.hasZhuSkill("threed_fuyi") && qunAllies > 0 ? 5.5 : 10;
+					if (player.hp <= 1 && player.countCards("he") <= chosen.length) keepVal = 4;
+					return giveCost >= keepVal ? 1 : 0;
 				})
 				.forResult();
 			const option = ctrl?.index;
@@ -13410,7 +14029,10 @@ threed_danggu: {
 					if (!player.countCards("he")) break;
 					const give = await player
 						.chooseCard("he", `狼志：用一张牌替换${get.translation(owner)}被拿走的牌`, 1, true)
-						.set("ai", (card) => -get.value(card))
+						.set("ai", (card) => {
+							const me = get.player();
+							return get.attitude(me, owner) > 0 ? get.value(card, owner) : -get.value(card, me) - get.value(card, owner) * 0.5;
+						})
 						.forResult();
 					const gift = give?.cards?.[0];
 					if (!gift) break;
@@ -13594,7 +14216,7 @@ threed_danggu: {
 				)
 				.set("ai", () => {
 					const { player: me, target } = get.event();
-					if (!me?.isIn || !target?.isIn) return false;
+					if (!me?.isIn?.() || !target?.isIn?.()) return false;
 					// 有胜算（手牌最大点数 >= 7）且对方为敌时发动
 					const maxNum = Math.max(0, ...me.getCards("h").map((c) => get.number(c)));
 					const att = get.attitude(me, target);
@@ -13622,7 +14244,9 @@ threed_danggu: {
 				)
 				.set("ai", (target) => {
 					const me = get.player();
-					return -get.attitude(me, target) + (target.countCards("h") > 2 ? 1 : 0);
+					const att = get.attitude(me, target);
+					if (att >= 0) return -1;
+					return -att + (target.countCards("h") > 2 ? 1 : 0);
 				})
 				.forResult();
 			if (!player.isIn()) return;
@@ -13839,7 +14463,17 @@ threed_danggu: {
 				.chooseCard("凝备：将一张黑色非装备牌置入你的防具栏", "h", (card) => {
 					return get.color(card, player) == "black" && get.type2(card, player) != "equip";
 				})
-				.set("ai", (card) => 6 - get.value(card))
+				.set("ai", (card) => {
+					const me = get.player();
+					const armor = me.getEquip(2);
+					const armorLoss = armor ? get.equipValue(armor, me) : 0;
+					const hasOtherAlly = game.hasPlayer(
+						(p) => p !== me && p.isIn() && !p.hasSkill("threed_dicheng") && get.attitude(me, p) > 0
+					);
+					const gain = hasOtherAlly ? 6 : 1.5;
+					if (armorLoss >= gain) return -1;
+					return 6 - get.value(card, me);
+				})
 				.forResult();
 			if (!cardResult?.bool || !cardResult.cards?.length) return;
 			// ② 选一名无“坔城”的角色（可为己）
@@ -13849,8 +14483,9 @@ threed_danggu: {
 				})
 				.set("ai", (target) => {
 					const me = get.player();
-					// 给队友（含自己）加技能是收益；给敌人加则无意义，取负
-					return get.attitude(me, target) > 0 ? 3 : -3;
+					const att = get.attitude(me, target);
+					if (att <= 0) return -3;
+					return target !== me ? 8 : 2;
 				})
 				.forResult();
 			if (!targetResult?.bool || !targetResult.targets?.length) return;
@@ -13924,6 +14559,17 @@ threed_danggu: {
 				});
 			}
 		},
+		ai: {
+			effect: {
+				target(card, player, target) {
+					if (typeof card !== "object" || card.name !== "sha" || get.color(card) !== "black") return;
+					const lougui = lib.threedLouguiPlayer();
+					if (!lougui || !lib.threedNingbeiInArmor(lougui)) return;
+					if (player.hasSkill("jiu")) return [1, 0.5];
+					return "zeroplayertarget";
+				},
+			},
+		},
 	},
 
 	// === 尽策（3D12J002 娄圭）===
@@ -13972,9 +14618,19 @@ threed_danggu: {
 				})
 				.set("ai", (button) => {
 					const me = get.player();
-					// 选对方（娄圭）区域里价值高的牌；若娄圭是队友则倾向不选
-					if (get.attitude(me, player) > 0) return -get.value(button.link);
-					return get.value(button.link);
+					const pos = get.position(button.link);
+					if (pos === "h") return -10;
+					const att = get.attitude(me, player);
+					const wrap = player.getVCards("e").find((vc) => Array.isArray(vc.cards) && vc.cards.includes(button.link));
+					if (att > 0) {
+						if (pos === "j") return -get.effect(player, button.link, player, player);
+						if (wrap) return -2;
+						if (get.name(button.link, player) === "baiyin" && player.isDamaged()) return 8;
+						const ev = get.equipValue(button.link, player);
+						return ev < 5.5 ? 5.5 - ev : -1;
+					}
+					if (wrap && game.countPlayer((p) => p.hasSkill("threed_dicheng")) >= 2) return 4;
+					return -1;
 				})
 				.forResult();
 			if (!result?.bool || !result.cards?.length) return;
@@ -14014,13 +14670,19 @@ threed_danggu: {
 					.chooseControl(choices)
 					.set("prompt", `尽策：请选择处理${get.translation(wrap ? wrap.name : card)}的方式`)
 					.set("ai", () => {
-						// 默认优先重铸（换牌），有使用价值时使用；收回仅在没有前两者时兜底
-						if (choices.includes("使用")) {
-							const cn = get.name(card);
-							if (["sha", "juedou", "nanman", "wanjian", "huogong", "wuzhong"].includes(cn)) return "使用";
+						const useVal = choices.includes("使用") ? player.getUseValue(card) : -Infinity;
+						const keepVal = get.value(card, player);
+						const recastVal = choices.includes("重铸") ? (position === "j" ? 6 : 5.5) : -Infinity;
+						let best = "收回";
+						let bestScore = keepVal;
+						if (useVal > bestScore) {
+							best = "使用";
+							bestScore = useVal;
 						}
-						if (choices.includes("重铸")) return "重铸";
-						return choices[0];
+						if (recastVal > bestScore) {
+							best = "重铸";
+						}
+						return best;
 					})
 					.forResult();
 				const choice = ctrlResult?.control;
@@ -14243,7 +14905,8 @@ threed_danggu: {
 				})
 				.set("ai", (target) => {
 					const player2 = get.player();
-					return get.attitude(player2, target) * (1 + target.getHp());
+					if (target.hasSkill("threed_mingye")) return 0;
+					return get.attitude(player2, target) * (1 + target.getHp() + Math.min(4, target.countCards("h")) * 0.5);
 				})
 				.forResult();
 			event.result = result;
@@ -14337,18 +15000,18 @@ threed_danggu: {
 				ai = () => {
 					const pe = get.player();
 					const tr = get.event().getTrigger();
-					// 自己受损才值得抢回复；抢来的是敌人的回复更赚（让敌人少一回血）
 					if (pe.isHealthy()) return false;
-					const stealFromEnemy = get.attitude(pe, tr.player) < 0;
-					const need = pe.getDamagedHp();
-					return stealFromEnemy || need >= (tr.num || 1);
+					const att = get.attitude(pe, tr.player);
+					if (att < 0) return true;
+					if (tr.player.isDying() || tr.player.hp <= 1) return false;
+					return pe.hp <= 0 || (pe.hp === 1 && tr.player.hp >= 3);
 				};
 			} else {
 				prompt = `劫行：改为将${get.translation(trigger.card)}置入你的装备区（原为${get.translation(trigger.player)}置入）？`;
 				ai = () => {
 					const pe = get.player();
 					const tr = get.event().getTrigger();
-					// 抢到一件装备：对敌损、对己益；value 大于当前槽位装备才划算
+					if (get.attitude(pe, tr.player) >= 0) return false;
 					const val = get.equipValue(tr.card, pe);
 					const cur = pe.getEquip(get.subtype(tr.card));
 					const curVal = cur ? get.equipValue(cur, pe) : 0;
@@ -14481,7 +15144,7 @@ threed_danggu: {
 					// ⚠️ 不传 dialogcontrol：该模式把 "cancel2" 渲染成**选项文字**（content.js:7568-7587）；
 					//    不传时走 ui.create.control（content.js:7614），cancel2 由引擎渲染成底部「取消」按钮。
 					.set("prompt", "拜泪：请选择一项")
-					.set("ai", () => labels.indexOf(modes.find((m) => m.key === want)?.label ?? labels[0]))
+					.set("ai", () => (want ? labels.indexOf(modes.find((m) => m.key === want)?.label) : "cancel2"))
 					.forResult();
 				if (!res || res.control === "cancel2") {
 					event.result = { bool: false };
@@ -14598,6 +15261,17 @@ threed_danggu: {
 				})
 				.set("ai", (target) => {
 					const player2 = get.player();
+					if (!lib.threed_xiahengDeleted(player2)) {
+						if (player2.maxHp <= 1) {
+							return target === player2 ? 10 : -get.effect(target, { name: "guohe" }, player2, player2);
+						}
+						if (player2.hp <= 1 && !player2.hasSkillTag("nodie")) {
+							const enemies = game.filterPlayer((p) => p !== player2 && get.attitude(player2, p) < 0);
+							if (enemies.length <= 1 && target === player2) {
+								return player2.countCards("he") <= 1 ? 8 : 2;
+							}
+						}
+					}
 					// 弃敌人的牌是收益，弃队友（含自己）的牌是损失
 					return -get.effect(target, { name: "guohe" }, player2, player2);
 				})
@@ -14616,9 +15290,21 @@ threed_danggu: {
 				.chooseTarget("侠横：对一名角色造成1点伤害", true, (card, player2, target) => {
 					return target.isIn();
 				})
+				.set("discardedTarget", discarded)
 				.set("ai", (target) => {
 					const player2 = get.player();
-					return get.damageEffect(target, player2, player2);
+					const disc = get.event().discardedTarget;
+					let eff = get.damageEffect(target, player2, player2);
+					if (!lib.threed_xiahengDeleted(player2)) {
+						if (target === disc) {
+							eff -= player2.hp <= 1 && !player2.hasSkillTag("nodie") ? 100 : 4.5;
+						} else if (target !== player2 && disc !== player2) {
+							if (player2.maxHp <= 1) eff -= 100;
+							else if (player2.isDamaged()) eff += 4;
+							else eff += player2.maxHp >= 3 ? 2 : -2;
+						}
+					}
+					return eff;
 				})
 				.forResult();
 			const damaged = damageResult?.targets?.[0];
@@ -14737,9 +15423,28 @@ threed_danggu: {
 				return evt.filterCard(new lib.element.VCard({ name: button.link[2], nature: button.link[3], isCard: true }), player, evt);
 			},
 			check(button) {
+				const me = get.player();
 				const evt = get.event().getParent();
-				if (evt.type != "phase") return 1;
-				return get.player().getUseValue(new lib.element.VCard({ name: button.link[2], nature: button.link[3], isCard: true }));
+				const name = button.link[2];
+				const nature = button.link[3];
+				const vcard = new lib.element.VCard({ name, nature, isCard: true });
+				const hasHe = me.getCards("he");
+				if (!hasHe.length) return 0;
+				const minHeVal = Math.min(...hasHe.map((c) => get.value(c, me)));
+				const hCount = me.countCards("h");
+				const onlyHeInHand = hasHe.every((c) => get.position(c) === "h");
+				const afterH = onlyHeInHand ? hCount - 1 : hCount;
+				const parityMismatch = !me.storage.threed_wangye_deleted && afterH % 2 !== me.hp % 2;
+				const canFixParity = parityMismatch && hCount >= (onlyHeInHand ? 2 : 1) && me.hasCard((c) => get.value(c, me) < 5, "h");
+				const parityCost = parityMismatch ? (canFixParity ? 2.5 : me.hp <= 1 ? 10 : 3.8) : 0;
+				if (evt.type != "phase") {
+					if (name === "tao") return 2;
+					if (me.hp <= 1 && parityCost >= 10) return 0;
+					return 1;
+				}
+				const val = me.getUseValue(vcard);
+				if (val <= 0) return 0;
+				return val - minHeVal * 0.65 - parityCost;
 			},
 			backup(links, player) {
 				const op = lib.threedWangyeState(player);
@@ -14751,6 +15456,18 @@ threed_danggu: {
 					position: "he",
 					// 打上技能标记：settle 用 event.card.storage.threed_wangye 认出「这张是我印的」
 					viewAs: { name: links[0][2], nature: links[0][3], isCard: true, storage: { threed_wangye: op } },
+					check(card) {
+						const me = get.player();
+						const selected = ui.selected.cards || [];
+						if (selected.length === 0) return 7.5 - get.value(card, me);
+						if (!me.storage.threed_wangye_deleted && selected.length === 1 && get.position(card) === "h") {
+							const usedH = selected.filter((c) => get.position(c) === "h").length;
+							if ((me.countCards("h") - usedH) % 2 !== me.hp % 2 && get.value(card, me) < 5) {
+								return 5.5 - get.value(card, me);
+							}
+						}
+						return -1;
+					},
 					async precontent(event, trigger, player) {
 						const curOp = lib.threedWangyeState(player);
 						player.storage.threed_wangye_used = true;
@@ -14764,11 +15481,21 @@ threed_danggu: {
 			},
 		},
 		ai: {
-			order: 6,
+			order(item, player) {
+				const evt = _status.event;
+				if (evt?.name === "chooseToRespond") return 3.5;
+				if (player) {
+					const op = lib.threedWangyeState(player);
+					if (op === 2) return 6;
+					if (op === 3 && player.isDamaged()) return 4.5;
+				}
+				return 2.2;
+			},
 			respondSha: true,
 			respondShan: true,
 			save: true,
 			skillTagFilter(player, tag, arg) {
+				if (arg === "respond") return false;
 				if (lib.threedWangyeUsed(player)) return false;
 				const op = lib.threedWangyeState(player);
 				if (tag == "save") return lib.threedWangyeNameMatches("tao", player, op);
@@ -14853,6 +15580,8 @@ threed_danggu: {
 				.chooseButton([`荒途：将「妄野」转换至任意一项`, [names.map((t, i) => [i, t]), "textbutton"]], true)
 				.set("ai", (button) => {
 					const v = button.link;
+					const me = get.player();
+					if (me.isDamaged() && me.hp <= 2 && v == 3) return 4;
 					return v == 2 ? 3 : v == 0 ? 2 : 1;
 				})
 				.forResult();
@@ -14941,7 +15670,18 @@ threed_danggu: {
 			const result = await player
 				.chooseButton(["丰政：选择本轮以此法转化而进入弃牌堆的任意张牌，交给等量名角色", pool], [1, maxPick])
 				.set("complexSelect", true)
-				.set("ai", (button) => 1)
+				.set("ai", (button) => {
+					const me = get.player();
+					const allies = game.countPlayer((p) => get.attitude(me, p) > 0);
+					if (allies <= 0) return 0;
+					const picked = ui.selected.buttons || [];
+					const val = get.value(button.link, me);
+					if (picked.length === 0) return val + 2;
+					if (picked.length >= allies) return 0;
+					const curSum = picked.reduce((s, b) => s + get.value(b.link, me), 0);
+					// 交出多于一张会失去「丰政」，仅当总收益较高时才多拿给其他友方
+					return curSum + val >= 12 && val >= 5 ? val : 0;
+				})
 				.forResult();
 			const cards = (result?.links || []).filter((card) => card && get.position(card) == "d");
 			if (!cards.length) {
@@ -15015,12 +15755,31 @@ threed_danggu: {
 				check(card) {
 					const player = _status.event.player;
 					const k = lib.threedFengzhengK();
+					if (k <= 0) return -1;
 					let num = 0;
-					for (const c of ui.selected.cards) num += get.number(c);
-					let res;
-					if (num + get.number(card) === k) res = 6 - get.value(card);
-					else res = 3 - get.value(card);
-					return res;
+					for (const c of ui.selected.cards) num += get.number(c, player);
+					const cardNum = get.number(card, player);
+					const val = get.value(card, player);
+					if (num + cardNum === k) return 8 - val;
+					const need = k - num - cardNum;
+					if (need <= 0) return -1;
+					const rest = player
+						.getCards("h")
+						.filter((c) => c !== card && !ui.selected.cards.includes(c));
+					const dp = new Array(need + 1).fill(Infinity);
+					dp[0] = 0;
+					for (const c of rest) {
+						const cn = get.number(c, player);
+						if (cn <= 0 || cn > need) continue;
+						const cv = get.value(c, player);
+						for (let s = need; s >= cn; s--) {
+							if (dp[s - cn] + cv < dp[s]) dp[s] = dp[s - cn] + cv;
+						}
+					}
+					const pickedVal = ui.selected.cards.reduce((s, c) => s + get.value(c, player), 0);
+					const maxTotalVal = player.needsToDiscard() > 0 ? 13 : 9.5;
+					if (pickedVal + val + dp[need] <= maxTotalVal) return 8 - val;
+					return -1;
 				},
 		async precontent(event, trigger, player) {
 					// 仅当本次转化使用的牌实际进入弃牌堆时才登记标记，避免被他人半路截获后误入池
@@ -15108,7 +15867,7 @@ threed_danggu: {
 				popup: false,
 				async content(event, trigger, player) {
 					await player.chooseNumbers("玉律：请声明一个点数", [{ prompt: "声明点数（1~13）", min: 1, max: 13 }], true)
-						.set("processAI", () => [1])
+						.set("processAI", () => [7])
 						.forResult()
 						.then((result) => {
 							const n = result?.numbers?.[0];
@@ -15178,7 +15937,23 @@ threed_danggu: {
 						chain.count = 0;
 						await player
 							.chooseNumbers("玉律：请重新声明一个点数", [{ prompt: "声明点数（1~13）", min: 1, max: 13 }], true)
-							.set("processAI", () => [1])
+							.set("processAI", () => {
+								const counts = new Array(14).fill(0);
+								for (const card of ui.discardPile.childNodes) {
+									const num = get.number(card, false);
+									if (num >= 1 && num <= 13) counts[num]++;
+								}
+								const order = [7, 6, 8, 5, 9, 10, 4, 11, 3, 12, 2, 13, 1];
+								let best = 7;
+								let minSeen = Infinity;
+								for (const n of order) {
+									if (counts[n] < minSeen) {
+										minSeen = counts[n];
+										best = n;
+									}
+								}
+								return [best];
+							})
 							.forResult()
 							.then((res2) => {
 								const n = res2?.numbers?.[0];
@@ -15218,7 +15993,10 @@ threed_danggu: {
 		async content(event, trigger, player) {
 			const go = await player
 				.chooseBool(`酾难：是否翻面并成为${get.translation(trigger.player)}使用的【${get.translation(trigger.card)}】的额外目标？`)
-				.set("ai", () => get.effect(player, trigger.card, trigger.player, player) > 0)
+				.set("ai", () => {
+					const flipBias = player.isTurnedOver() ? 4 : -4;
+					return get.effect(player, trigger.card, trigger.player, player) + flipBias > 0;
+				})
 				.forResult();
 			if (!go?.bool) return;
 			player.logSkill("threed_shinan", trigger.player);
@@ -15227,10 +16005,6 @@ threed_danggu: {
 			// useCard2 阶段 triggeredTargets2 仍可能未惰性初始化，两处都加（坑清单 #37）
 			if (!Array.isArray(trigger.triggeredTargets2)) trigger.triggeredTargets2 = [];
 			trigger.triggeredTargets2.add(player);
-		},
-		ai: {
-			// 非主动技，发动意愿在 content 的 chooseBool ai 里
-			effect: { player_use: [-1, 1] },
 		},
 	},
 
@@ -15275,19 +16049,31 @@ threed_danggu: {
 				return player.hasUseTarget(get.autoViewAs({ name: nm, nature: info[3] }, []), true, true);
 			});
 			if (!list.length) return;
+			const drunk = player.hasSkill("jiu");
+			const scoreYinlingVCard = (info) => {
+				const vc = { name: info[2], nature: info[3], isCard: true };
+				const cardInfo = get.info(vc, false);
+				if (!drunk && cardInfo?.selectTarget === -1) {
+					const effs = game
+						.filterPlayer((p) => player.canUse(vc, p))
+						.map((p) => get.effect(p, vc, player, player));
+					return effs.length ? Math.max(...effs) : 0;
+				}
+				return player.getUseValue(vc);
+			};
+			const bestScore = Math.max(...list.map(scoreYinlingVCard));
 			const go = await player
 				.chooseBool(`吟翎：是否视为使用一张与【${get.translation(get.name(thatCard))}】牌名字数和为5的即时牌？`)
-				.set("ai", () => 1)
+				.set("ai", () => bestScore > 0)
 				.forResult();
 			if (!go?.bool) return;
 			const choose = await player
 				.chooseButton(["吟翎：选择视为使用的牌", [list, "vcard"]], true)
-				.set("ai", (button) => player.getUseValue({ name: button.link[2], nature: button.link[3], isCard: true }))
+				.set("ai", (button) => scoreYinlingVCard(button.link))
 				.forResult();
 			if (!choose?.links?.length) return;
 			const name = choose.links[0][2];
 			const nature = choose.links[0][3];
-			const drunk = player.hasSkill("jiu");
 			const vcard = get.autoViewAs({ name, nature }, []);
 			player.logSkill("threed_yinling");
 			if (!drunk) {
@@ -15305,9 +16091,6 @@ threed_danggu: {
 		},
 		onremove(player) {
 			delete player.storage.threed_yinling_cards;
-		},
-		ai: {
-			effect: { player_use: [1, 3] },
 		},
 	},
 	// =========================================================
@@ -15354,6 +16137,20 @@ threed_danggu: {
 			}
 			const source = trigger.player;
 			const card = trigger.card;
+			const curEff = (trigger.targets || []).reduce(
+				(sum, t) => sum + get.effect(t, card, source, player),
+				0
+			);
+			const canShiftGood = game.hasPlayer(
+				(p) =>
+					!(trigger.targets || []).includes(p) &&
+					source.canUse(card, p, false) &&
+					get.effect(p, card, source, player) > 0
+			);
+			if (curEff < 0 && !canShiftGood) {
+				event.result = { bool: false };
+				return;
+			}
 			// 先选「使用」还是「重铸」
 			const buttons = [];
 			if (cards.some((c) => lib.filter.cardEnabled(c, player))) buttons.push(["use", "使用一张装备牌"]);
@@ -15367,12 +16164,7 @@ threed_danggu: {
 			} else {
 				const ctrl = await player
 					.chooseButton([get.prompt(event.skill, source), [buttons, "textbutton"]], true)
-					.set("ai", () => {
-						// 优先「使用」装备牌（可触发装备效果/不亏牌），除非使用不了
-						const player2 = get.player();
-						const useable = player2.countCards("h", (c) => get.type(c, player2) === "equip" && lib.filter.cardEnabled(c, player2));
-						return useable > 0 ? "use" : "recast";
-					})
+					.set("ai", (button) => (button.link[0] === "use" ? 2 : 1))
 					.forResult();
 				if (!ctrl?.bool || !ctrl.links?.length) {
 					event.result = { bool: false };
@@ -15392,7 +16184,7 @@ threed_danggu: {
 					position: "h",
 					filterCard: filter,
 					ai(cardx) {
-						return 6 - get.value(cardx);
+						return 6 - get.value(cardx, get.player());
 					},
 				})
 				.forResult();
@@ -15524,7 +16316,16 @@ threed_danggu: {
 						prompt: "钟歇：从弃牌堆或场上获得共计至多三张装备牌",
 						select: [0, select],
 						ai(button) {
-							return get.value(button.link, get.player());
+							const me = get.player();
+							const c = button.link;
+							const owner = get.owner(c);
+							if (owner === me && get.position(c) === "e") return get.value(c, me) + 1;
+							if (owner && owner !== me) {
+								const att = get.attitude(me, owner);
+								if (att > 0) return -get.equipValue(c, owner);
+								return get.value(c, me) + get.equipValue(c, owner) * 0.8 + 2;
+							}
+							return get.value(c, me) + 1;
 						},
 					})
 					.set("filterButton", (button) => get.type(button.link, null, false) === "equip")
@@ -15599,11 +16400,31 @@ threed_danggu: {
 				return dialog;
 			},
 			check(button) {
-				// 响应窗（闪/杀响应）的 getUseValue 常为 0 或负，会让 AI 直接不选；非出牌阶段一律给正分。
+				const me = get.player();
 				const evt = get.event();
 				const parent = typeof evt?.getParent == "function" ? evt.getParent() : null;
-				if (!parent || parent.type != "phase") return 1;
-				return get.player().getUseValue({ name: button.link[2], isCard: true });
+				const mode = lib.threedWanzhenMode(me);
+				if (!parent || parent.type != "phase") {
+					if (mode === "reset") {
+						const need = 3 - lib.threedWanzhenX(me);
+						if (need >= 2 && button.link[2] !== "tao" && me.hp > 2) return 0;
+					}
+					return 1;
+				}
+				let val = me.getUseValue({ name: button.link[2], isCard: true });
+				if (val <= 0) return 0;
+				if (mode === "reset") {
+					const need = 3 - lib.threedWanzhenX(me);
+					const minCosts = me
+						.getCards("he")
+						.map((c) => get.value(c, me))
+						.sort((a, b) => a - b)
+						.slice(0, need)
+						.reduce((s, v) => s + v, 0);
+					const engineLoss = lib.threedWanzhenX(me) >= 3 ? 2 : 0;
+					val = val - minCosts * 0.7 - engineLoss;
+				}
+				return val;
 			},
 			backup(links, player) {
 				const name = links[0][2];
@@ -15746,9 +16567,14 @@ threed_danggu: {
 				if (evt?.name === "chooseToRespond" || (typeof evt?.type == "string" && evt.type.startsWith("respond"))) {
 					return 3.5;
 				}
+				if (player && lib.threedWanzhenMode(player) === "reset") {
+					const need = 3 - lib.threedWanzhenX(player);
+					if (player.isDamaged() && player.hp <= 2 && need <= 1) return 4;
+					return 0.5;
+				}
 				// 出牌阶段：按能不能产出高价值基本牌给分。
-				const value = player.getUseValue({ name: "sha", isCard: true });
-				return value > 0 ? 4 : 3;
+				const value = player?.getUseValue({ name: "sha", isCard: true }) || 0;
+				return value > 0 ? 3.2 : 1.5;
 			},
 			result: { player: 1 },
 		},
@@ -15846,8 +16672,14 @@ threed_danggu: {
 		check(card) {
 			const player = get.player();
 			const hasAlly = game.hasPlayer((current) => current != player && get.attitude(player, current) > 0);
-			if (hasAlly && get.number(card, player) === 13) return 15 - get.value(card);
-			return 6 - get.value(card);
+			const canZaowangAlly =
+				hasAlly &&
+				!(get.mode() == "identity" && _status.mode !== "purple" && player.identity === "fan");
+			if (get.number(card, player) === 13) {
+				if (canZaowangAlly) return 15 - get.value(card, player);
+				if (get.mode() == "identity" && _status.mode !== "purple" && player.identity === "fan") return -5;
+			}
+			return 6 - get.value(card, player);
 		},
 		async content(event, trigger, player) {
 			const { cards, target } = event;
@@ -15880,13 +16712,13 @@ threed_danggu: {
 						const validCards = me.getCards("he", (c) => get.number(c, me) > curMax);
 						if (!validCards.length) return 0;
 						const minVal = Math.min(...validCards.map((c) => get.value(c, me)));
-						return minVal <= 4.5 ? 1 : 0;
+						return minVal <= (curMax >= 12 ? 4.5 : 2.8) ? 1 : 0;
 					})
 					.forResult();
 				if (choice.index === 1) {
 					const cardRes = await other
 						.chooseCard("he", (card) => get.number(card, other) > maxNum, `谄徇：展示一张点数大于${maxNum}的牌`, true)
-						.set("ai", (card) => 7 - get.value(card))
+						.set("ai", (card) => 7 - get.value(card, get.player()))
 						.forResult();
 					if (cardRes?.bool && cardRes.cards?.length) {
 						const shownCard = cardRes.cards[0];
@@ -15965,9 +16797,16 @@ threed_danggu: {
 				target(player, target) {
 					const att = get.attitude(player, target);
 					if (att <= 0) return 0;
-					if (ui.selected.cards.length && get.number(ui.selected.cards[0], player) === 13 && get.mode() == "identity") {
-						if (["zhong", "mingzhong", "nei"].includes(target.identity)) return Math.max(att, 10);
-						if (target.identity == "zhu") return Math.max(att, 6);
+					if (ui.selected.cards.length && get.number(ui.selected.cards[0], player) === 13) {
+						if (get.mode() == "identity" && _status.mode !== "purple") {
+							if (player.identity === "fan") return -1;
+							if (target.identityShown || target.isZhu) {
+								if (["zhong", "mingzhong", "nei"].includes(target.identity)) return Math.max(att, 10);
+								if (target.identity == "zhu") return Math.max(att, 6);
+							}
+							return att >= 3 ? att : 0;
+						}
+						return att * 1.8;
 					}
 					return att;
 				},
@@ -16088,7 +16927,12 @@ threed_danggu: {
 										return me.hp > 2 || me.countCards("h") >= 2 ? 1 : 0;
 									}
 									if (me.countCards("h") === 0) return 0;
-									return me.hp <= 2 ? 0 : 1;
+									const hasSave = me.hasCard(
+										(c) => ["tao", "shan", "wuxie", "jiu"].includes(get.name(c, me)),
+										"h"
+									);
+									if (me.hp <= 2 || hasSave) return 1;
+									return get.effect(me, get.event().getTrigger().card, src, me) >= 2 ? 0 : 1;
 								})
 								.forResult();
 							if (res.index === 0) {
@@ -16306,8 +17150,22 @@ threed_danggu: {
 		check(event, player) {
 			const target = event.player;
 			if (get.attitude(player, target) <= 0) return false;
+			if (event.getParent("phaseUse", true)?.player !== target) return false;
+			if (!target.hasValueTarget({ name: "sha", isCard: true })) return false;
 			const color = get.color(event.card, false);
-			return target.hasCard((card) => get.color(card, false) === color, "h");
+			const sameColorCards = target.getCards("h", (card) => get.color(card, false) === color);
+			if (!sameColorCards.length) return false;
+			if (target === player) {
+				let score = 0;
+				for (const c of sameColorCards) {
+					const name = get.name(c, target);
+					if (name === "tao" || name === "wuxie") score -= 2.5;
+					else if (name === "shan" || name === "wuzhong") score -= 1.2;
+					else if (name !== "sha") score += 1.5;
+				}
+				return score > 0;
+			}
+			return sameColorCards.length >= 2;
 		},
 		logTarget: "player",
 		prompt2(event) {
@@ -16431,6 +17289,13 @@ threed_danggu: {
 					ai1(button) {
 						const player2 = get.player();
 						const vcard = lib.threedLizhenVCard(button.link);
+						if (vcard?.name === "huogong") {
+							const hasDiscard = player2.hasCard(
+								(c) => lib.filter.cardDiscardable(c, player2) && get.value(c, player2) < 7,
+								"h"
+							);
+							if (!hasDiscard) return 0;
+						}
 						const ts = get.event().origTargets.filter((t) => lib.threedLizhenCanUse(player2, vcard, t));
 						if (!ts.length) return 0;
 						return Math.max(...ts.map((t) => get.effect(t, vcard, player2, player2)));
@@ -16438,6 +17303,13 @@ threed_danggu: {
 					ai2(target) {
 						const player2 = get.player();
 						const vcard = lib.threedLizhenVCard(ui.selected.buttons[0].link);
+						if (vcard?.name === "huogong") {
+							const hasDiscard = player2.hasCard(
+								(c) => lib.filter.cardDiscardable(c, player2) && get.value(c, player2) < 7,
+								"h"
+							);
+							if (!hasDiscard) return 0;
+						}
 						return get.effect(target, vcard, player2, player2);
 					},
 				})
@@ -16503,6 +17375,7 @@ threed_danggu: {
 						)
 						.set("yanyu", player)
 						.set("metaKind", meta.kind)
+						.set("metaType", meta.type)
 						.set("ai", () => {
 							const evt = get.event();
 							const trig = evt.getTrigger();
@@ -16513,10 +17386,21 @@ threed_danggu: {
 							const handCount = yanyu.countCards("h");
 							if (handCount === 0) return false;
 							if (t.hp <= trig.num) return true;
-							if (evt.metaKind === "number") {
-								return handCount >= 4 || t.hp <= 2;
+							const isElem = trig.nature === "fire" || trig.nature === "thunder";
+							if (isElem) {
+								const allyLinks = game.countPlayer((p) => p !== t && p.isLinked() && get.attitude(t, p) > 0);
+								const enemyLinks = game.countPlayer((p) => p !== t && p.isLinked() && get.attitude(t, p) < 0);
+								if (allyLinks > enemyLinks && handCount <= (evt.metaKind === "number" ? 4 : 2)) {
+									return false;
+								}
 							}
-							return handCount >= 1;
+							if (evt.metaKind === "number") {
+								return handCount >= 4 || (t.hp <= 2 && handCount >= 2);
+							}
+							if (evt.metaKind === "type") {
+								return (evt.metaType === "basic" && handCount >= 1) || handCount >= 2 || (t.hp <= 2 && handCount >= 1);
+							}
+							return handCount >= 2 || (t.hp <= 2 && handCount >= 1);
 						})
 						.forResult();
 					event.result = {
@@ -16550,7 +17434,15 @@ threed_danggu: {
 								.chooseCard("励镇：是否重铸任意张牌？", "he", [1, maxRecast], (card, player2) =>
 									player2.canRecast(card)
 								)
-								.set("ai", (card) => 5.5 - get.useful(card, get.player()))
+								.set("ai", (card) => {
+									const me = get.player();
+									if (get.name(card, me) === "du") return 10;
+									if (get.position(card) === "e") {
+										const ev = get.equipValue(card, me);
+										return ev < 4.5 ? 5 - ev : 0;
+									}
+									return 5.5 - get.useful(card, me);
+								})
 								.forResult();
 							if (res?.bool && res.cards?.length) {
 								await player.recast(res.cards);
@@ -16601,11 +17493,22 @@ threed_danggu: {
 				.set("ai", () => {
 					const { player: me } = get.event();
 					const target = get.event().getTrigger().player;
+					const att = get.attitude(me, target);
+					if (att <= 0) return false;
 					const curNum = typeof me.storage.threed_yeshen === "number" ? me.storage.threed_yeshen : 3;
-					if (curNum <= 1 && get.damageEffect(me, me, me, "fire") < 0 && me.hp + me.hujia <= 1) {
-						return false;
+					const dmgEff = get.damageEffect(me, me, me, "fire");
+					if (dmgEff >= 0) return true;
+					const effectiveHp = me.hp + me.hujia;
+					const alliedLinks = me.isLinked()
+						? game.countPlayer((p) => p !== me && p.isLinked() && get.attitude(me, p) > 0)
+						: 0;
+					if (curNum <= 1) {
+						if (effectiveHp <= 1 && !me.hasSkillTag("nodie")) return false;
+						if (alliedLinks > 0 && dmgEff < 0) return false;
+						return effectiveHp >= 3 || (target === me && me.countCards("h") <= 1 && effectiveHp >= 2);
 					}
-					return get.attitude(me, target) > 0;
+					if (curNum === 2 && effectiveHp <= 1 && !me.hasSkillTag("nodie")) return false;
+					return true;
 				})
 				.forResult();
 		},
@@ -16626,7 +17529,28 @@ threed_danggu: {
 							.chooseCardButton(true, "冶身：选择其中一张黑色牌当【铁索连环】使用或重铸", cards)
 							.set("filterButton", (button) => get.event().blackCards.includes(button.link))
 							.set("blackCards", blackCards)
-							.set("ai", (button) => 6 - get.value(button.link))
+							.set("nextTarget", target.next)
+							.set("ai", (button) => {
+								const me = get.player();
+								const nextP = get.event().nextTarget;
+								const c = button.link;
+								const tiesuoC = get.autoViewAs({ name: "tiesuo" }, [c]);
+								const useEffs = game
+									.filterPlayer((p) => me.canUse(tiesuoC, p))
+									.map((p) => get.effect(p, tiesuoC, me, me))
+									.filter((e) => e > 0)
+									.sort((a, b) => b - a)
+									.slice(0, get.cardNameLength(c, me));
+								const tiesuoScore = useEffs.reduce((a, b) => a + b, 0);
+								const selfScore = Math.max(4, tiesuoScore + 2);
+								let topBias = 0;
+								if (nextP && nextP.isIn()) {
+									const nAtt = get.attitude(me, nextP);
+									const nVal = get.value(c, nextP);
+									topBias = nAtt < 0 ? nVal * 0.8 : -nVal * 0.8;
+								}
+								return selfScore + topBias;
+							})
 							.forResult();
 						if (pickRes?.links?.length) {
 							chosen = pickRes.links[0];
@@ -16930,7 +17854,7 @@ threed_danggu: {
 					.set("ai", (button) => {
 						const { player: me, target: t } = get.event();
 						if (get.attitude(me, t) > 0) return get.value(button.link, t);
-						return -1;
+						return button.link?.name === "du" ? 5 : -1;
 					})
 					.forResult();
 				if (reclaimRes?.bool && reclaimRes.links?.length && target.isIn()) {
@@ -16976,17 +17900,30 @@ threed_danggu: {
 			game.log(player, "观看了牌堆顶的", get.cnNumber(cards.length), "张牌");
 			const usedCards = [];
 			while (player.isIn() && cards.some((c) => get.position(c, true) === "o" && player.hasUseTarget(c, null, false))) {
+				const dmgUsed = usedCards.filter((c) => get.is.damageCard(c)).length;
+				const otherDmgInPool = cards.filter((c) => get.position(c, true) === "o" && get.is.damageCard(c)).length;
 				const result = await player
 					.chooseButton(["先觉：是否使用其中的一张牌？", cards])
+					.set("dmgUsed", dmgUsed)
+					.set("otherDmgInPool", otherDmgInPool)
 					.set("filterButton", (button) => {
 						const me = _status.event.player;
 						return get.position(button.link, true) === "o" && me.hasUseTarget(button.link, null, false);
 					})
 					.set("ai", (button) => {
 						const me = _status.event.player;
+						const evt = _status.event;
 						const card = button.link;
 						const val = me.getUseValue(card, null, false);
-						return val > 0 ? get.order(card) + val / 5 : 0;
+						if (val <= 0) return 0;
+						let score = get.order(card, me) + val / 5;
+						if (get.is.damageCard(card)) {
+							if ((evt.dmgUsed || 0) < 3) score += 4;
+							if ((evt.dmgUsed || 0) === 0 && me.countCards("j") > 0 && (evt.otherDmgInPool || 0) <= 1 && val <= 3) {
+								score -= 3;
+							}
+						}
+						return score;
 					})
 					.forResult();
 				if (!result?.bool || !result.links?.length) {
@@ -17089,7 +18026,7 @@ threed_danggu: {
 						const firstColor = get.event().color1;
 						let score = 6 - get.value(card, me);
 						if (firstColor && firstColor !== "none" && get.color(card, me) === firstColor) {
-							score += 6;
+							score += 14;
 						}
 						return score;
 					})
@@ -17139,6 +18076,26 @@ threed_danggu: {
 					prompt: get.prompt("threed_ranran"),
 					prompt2: "改为使用一张牌，然后使用一张牌",
 					chooseonly: true,
+					ai1(card) {
+						const me = get.player();
+						const baseOrder = get.cacheOrder(card);
+						if (!card || baseOrder <= 0) return baseOrder;
+						const type = get.type2(card, me);
+						const isSha = get.name(card, me) === "sha";
+						const shaLimitLeft = isSha ? me.getCardUsable("sha", true) : 1;
+						const hasSameType = me.hasCard((c) => {
+							if (c === card || get.type2(c, me) !== type) return false;
+							if (!me.hasUseTarget(c) || get.cacheOrder(c) <= 0) return false;
+							if (isSha && get.name(c, me) === "sha" && shaLimitLeft <= 1) return false;
+							return true;
+						}, "hs");
+						if (hasSameType) return baseOrder + 6;
+						const otherUsable = me.countCards(
+							"hs",
+							(c) => c !== card && me.hasUseTarget(c) && get.cacheOrder(c) > 0
+						);
+						return otherUsable <= 1 ? baseOrder : 0;
+					},
 				})
 				.forResult();
 			const picked = result?.cost_data?.result || result;
@@ -17177,6 +18134,17 @@ threed_danggu: {
 						prompt: "然然：请使用第二张牌",
 						chooseonly: true,
 						forced: hasPhysical2,
+						type1,
+						ai1(card) {
+							const me = get.player();
+							const baseOrder = get.cacheOrder(card);
+							if (!card) return 0;
+							const t1 = get.event().type1;
+							if (t1 && get.type2(card, me) === t1 && baseOrder > 0) {
+								return baseOrder + 20;
+							}
+							return baseOrder;
+						},
 					})
 					.forResult();
 				const picked2 = res2?.cost_data?.result || res2;
@@ -17241,8 +18209,9 @@ threed_danggu: {
 								.filterPlayer((cur) => cur !== me)
 								.reduce((sum, cur) => sum + get.effect(cur, { name: "wanjian", isCard: true }, me, me), 0)
 						: 0;
+					const netSave = Math.max(0, me.needsToDiscard() - 2) * 2.5;
 					const val = get.value(card, me);
-					if (hasPair && wanjianEff > 4) {
+					if (hasPair && wanjianEff + netSave > 2.5) {
 						return 9 - val;
 					}
 					if (!hasPair && me.needsToDiscard() > 2 && me.countDiscardableCards(me, "he") >= 2) {
@@ -17280,8 +18249,8 @@ threed_danggu: {
 							: 0;
 						let score = 6 - get.value(card, me);
 						if (firstSuit && firstSuit !== "none" && suit === firstSuit) {
-							if (wanjianEff > 0) score += 6;
-							else if (me.needsToDiscard() > 1) score -= 4;
+							if (wanjianEff > 0) score += Math.min(18, wanjianEff * 1.5 + 3);
+							else if (wanjianEff < -1) score -= Math.min(16, -wanjianEff * 1.5);
 						}
 						return score;
 					})
@@ -17719,7 +18688,7 @@ threed_danggu: {
 						.chooseButton(["畜突：选择一张牌对其使用", available], true)
 						.set("ai", (button) => {
 							const card = button.link;
-							return get.effect(target, { name: get.name(card, false), isCard: true }, player, player);
+							return get.effect(target, card, player, player) + get.order(card, player) * 0.1;
 						})
 						.forResult();
 					if (!pick?.bool || !pick.links?.length) break;
@@ -17753,10 +18722,14 @@ threed_danggu: {
 						.set("ai", (button) => {
 							const me = get.player();
 							const nextPlayer = get.event().target?.next;
+							const picked = (ui.selected.buttons || []).length;
 							const val = get.value(button.link, nextPlayer || me);
 							if (nextPlayer && get.attitude(me, nextPlayer) > 0) {
+								const cap = nextPlayer.next && get.attitude(me, nextPlayer.next) > 0 ? 4 : 2;
+								if (picked >= cap) return 0;
 								return val > 4 ? val - 4 : 0;
 							}
+							if (picked >= 2) return 0;
 							return val < 5 ? 5 - val : 0;
 						})
 						.forResult();
@@ -17858,9 +18831,9 @@ threed_danggu: {
 					const src = evt.sourcex;
 					const need = evt.needNum;
 					if (need === 0) {
-						return card.name === "du" && ui.selected.cards.length === 0 ? 5 : 0;
+						return get.attitude(me, src) <= 0 && card.name === "du" && ui.selected.cards.length === 0 ? 5 : 0;
 					}
-					if (ui.selected.cards.length >= need && card.name !== "du") return 0;
+					if (ui.selected.cards.length >= need && (card.name !== "du" || get.attitude(me, src) > 0)) return 0;
 					const mySorted = me
 						.getCards("h")
 						.slice()
@@ -17869,7 +18842,7 @@ threed_danggu: {
 					const srcVal = src.getCards("h").reduce((sum, c) => sum + get.value(c, me), 0);
 					const threshold = get.attitude(me, src) > 0 ? 2 : 0.5;
 					if (srcVal <= myMinVal + threshold) return 0;
-					return 8 - get.value(card, me);
+					return 100 - get.value(card, me);
 				})
 				.forResult();
 
@@ -17960,7 +18933,7 @@ threed_danggu: {
 						.set("ai", (card) => {
 							const me = get.player();
 							const eff = get.effect(me, get.autoViewAs({ name: "wuzhong" }, [card]), me, me);
-							return eff > 0 ? 7 - get.value(card, me) : 0;
+							return eff > 0 ? 9 - get.value(card, me) : 0;
 						})
 						.forResult();
 					if (!res1?.bool || !res1.cards?.length) return;
@@ -17989,7 +18962,7 @@ threed_danggu: {
 							},
 							complexTarget: true,
 							ai1(card) {
-								return 7 - get.value(card);
+								return 7 - get.value(card, get.player());
 							},
 							ai2(target) {
 								const me = get.player();
@@ -18021,7 +18994,19 @@ threed_danggu: {
 						.chooseBool(`征云：是否将获得的${get.translation(pool3)}依次当${trickNamesText}使用？`)
 						.set(
 							"choice",
-							tricks.reduce((sum, name) => sum + Math.max(0, player.getUseValue({ name }) || 0), 0) > 6
+							(() => {
+								let netGain = 0;
+								const sortedCosts = pool3.map((c) => get.value(c, player)).sort((a, b) => a - b);
+								let idx = 0;
+								for (const name of tricks) {
+									const usable = pool3.some((card) => player.hasUseTarget(get.autoViewAs({ name }, [card])));
+									if (!usable) continue;
+									const useVal = player.getUseValue({ name }) || 0;
+									const cardCost = sortedCosts[idx++] ?? 5;
+									netGain += useVal - cardCost * 0.55;
+								}
+								return netGain > 1;
+							})()
 						)
 						.forResult();
 					if (!confirm4?.bool) return;
@@ -18050,7 +19035,7 @@ threed_danggu: {
 									`征云：选择一张牌当【${get.translation(trickName)}】使用（第${i + 1}/3张）`,
 									(card) => usableCards.includes(card)
 								)
-								.set("ai", (card) => 7 - get.value(card))
+								.set("ai", (card) => 7 - get.value(card, get.player()))
 								.forResult();
 							if (!pick?.bool || !pick.cards?.length) continue;
 							chosen = pick.cards[0];
@@ -18153,7 +19138,64 @@ threed_danggu: {
 			return game.hasPlayer((current) => current.hasCards("h"));
 		},
 		async content(event, trigger, player) {
-			await player.chooseToDebate(game.filterPlayer()).set("callback", async (event2, trigger2, player2) => {
+			await player
+				.chooseToDebate(game.filterPlayer())
+				.set("ai", (card) => {
+					if (typeof card !== "object" || !card) return 0;
+					const me = get.player();
+					const src = get.event().source || me;
+					const att = get.attitude(src, me);
+					let redAllies = 0;
+					let blackAllies = 0;
+					for (const cur of game.filterPlayer((p) => get.attitude(src, p) > 0)) {
+						if (cur.hasCard((c) => get.type(c) === "basic" && get.color(c, cur) === "red", "h")) redAllies++;
+						if (cur.hasCard((c) => get.type(c) === "basic" && get.color(c, cur) === "black", "h")) blackAllies++;
+					}
+					const teamColor = redAllies >= blackAllies ? "red" : "black";
+					const color = get.color(card, me);
+					const isBasic = get.type(card) === "basic";
+					const val = get.value(card, me);
+					if (att > 0) {
+						if (isBasic && color === teamColor) return 30 - val;
+						if (isBasic && (color === "red" || color === "black")) return 20 - val;
+						if (color !== teamColor) return 12 - val;
+						return 5 - val;
+					}
+					// 敌方尽量不出己方主流色基本牌，优先用对立色非基本牌夺多数
+					if (!isBasic && color !== teamColor) return 30 - val * 0.5;
+					if (!isBasic) return 20 - val * 0.5;
+					if (color !== teamColor) return 12 - val * 0.5;
+					return -10 - val;
+				})
+				.set("aiCard", (target) => {
+					const src = get.event().source || get.player();
+					const att = get.attitude(src, target);
+					let redAllies = 0;
+					let blackAllies = 0;
+					for (const cur of game.filterPlayer((p) => get.attitude(src, p) > 0)) {
+						if (cur.hasCard((c) => get.type(c) === "basic" && get.color(c, cur) === "red", "h")) redAllies++;
+						if (cur.hasCard((c) => get.type(c) === "basic" && get.color(c, cur) === "black", "h")) blackAllies++;
+					}
+					const teamColor = redAllies >= blackAllies ? "red" : "black";
+					const scoreCard = (card) => {
+						const color = get.color(card, target);
+						const isBasic = get.type(card) === "basic";
+						const val = get.value(card, target);
+						if (att > 0) {
+							if (isBasic && color === teamColor) return 30 - val;
+							if (isBasic && (color === "red" || color === "black")) return 20 - val;
+							if (color !== teamColor) return 12 - val;
+							return 5 - val;
+						}
+						if (!isBasic && color !== teamColor) return 30 - val * 0.5;
+						if (!isBasic) return 20 - val * 0.5;
+						if (color !== teamColor) return 12 - val * 0.5;
+						return -10 - val;
+					};
+					const hs = target.getCards("h").slice().sort((a, b) => scoreCard(b) - scoreCard(a));
+					return { bool: true, cards: [hs[0]] };
+				})
+				.set("callback", async (event2, trigger2, player2) => {
 				const result = event2.debateResult;
 				if (!result?.bool) return;
 
@@ -18270,7 +19312,13 @@ threed_danggu: {
 			order: 6,
 			result: {
 				player(player) {
-					return game.hasPlayer((current) => get.attitude(player, current) > 0 && current.hasCards("h")) ? 1 : 0;
+					return game.hasPlayer(
+						(current) =>
+							get.attitude(player, current) > 0 &&
+							current.hasCard((c) => get.type(c) === "basic" || get.value(c, current) < 6, "h")
+					)
+						? 1
+						: 0;
 				},
 			},
 		},
@@ -18443,7 +19491,7 @@ threed_danggu: {
 					const me = get.player();
 					const tar = get.event().target;
 					if (get.attitude(me, tar) >= 0) return 0;
-					return get.value(button.link, tar) + 1;
+					return get.buttonValue(button);
 				})
 				.forResult();
 			if (result?.bool && result.cards?.length) {
@@ -18865,7 +19913,17 @@ threed_danggu: {
 				return false;
 			},
 			order(item, player) {
-				if (_status.event?.name === "chooseToRespond") return 5;
+				const evt = _status.event;
+				if (evt?.name === "chooseToRespond") {
+					if (
+						player &&
+						!player.hasSkill("threed_zhiluan_sha") &&
+						evt.filterCard?.({ name: "sha", isCard: true }, player, evt)
+					) {
+						return 3.1;
+					}
+					return 1;
+				}
 				if (player && !player.hasSkill("threed_zhiluan_sha") && lib.threedPanJunCanShift(player, 0, 1)) {
 					return get.order({ name: "sha" }, player) + 0.1;
 				}
@@ -18920,7 +19978,7 @@ threed_danggu: {
 							const rest = pairs.filter((_, j) => j !== i);
 							const after = lib.threedPanJunGainsFromPairs(rest).total;
 							const val = get.value(pair[0], player) + get.value(pair[1], player);
-							const score = (after - cur) * 8 - val;
+							const score = (after - cur) * 8 + val * 0.5;
 							if (score > bestScore) {
 								bestScore = score;
 								best = i;
@@ -19028,7 +20086,7 @@ threed_danggu: {
 						const att = get.attitude(target, player);
 						const myVal = target.getCards("h").reduce((sum, c) => sum + get.value(c, target), 0);
 						const oppEstVal = player.countCards("h") * 5;
-						if (att > 0) return myVal < oppEstVal - 4;
+						if (att > 0) return false;
 						return myVal <= oppEstVal + 6;
 					})
 					.forResult();
@@ -19052,7 +20110,11 @@ threed_danggu: {
 
 				const againRes = await player
 					.chooseBool(`扰掠：是否对${get.translation(target)}再次发动〖扰掠〗？`)
-					.set("ai", () => get.effect(target, new lib.element.VCard({ name: "juedou", isCard: true }), player, player) > 0)
+					.set("ai", () => {
+						const eff = get.effect(target, new lib.element.VCard({ name: "juedou", isCard: true }), player, player);
+						const drawBonus = player.hp >= 2 && !player.hasSkillTag("nodraw") ? 2 : 0;
+						return eff + drawBonus > 0;
+					})
 					.forResult();
 				if (!againRes?.bool) break;
 				player.logSkill("threed_raolue", target);
@@ -19068,7 +20130,7 @@ threed_danggu: {
 					const eff = get.effect(target, juedou, player, player);
 					if (get.attitude(player, target) >= 0) return eff;
 					const diff = Math.max(0, target.countCards("h") - player.countCards("h"));
-					return eff - Math.min(4, diff) * 0.8;
+					return eff + 2 + Math.min(4, diff) * 0.8;
 				},
 			},
 		},
@@ -19213,10 +20275,11 @@ threed_danggu: {
 				.set("ai", () => {
 					const me = get.player();
 					const shaCount = me.countCards("hs", (card) => get.name(card, me) === "sha");
-					const canAttack = shaCount > 0 && me.hasUseTarget({ name: "sha", isCard: true });
+					const canAttack = shaCount > 0 && me.hasValueTarget({ name: "sha", isCard: true });
 					const limit = me.getHandcardLimit();
 					const handCount = me.countCards("h");
-					if (canAttack && handCount + shaCount <= limit + 1) return "+1";
+					if (canAttack && handCount - 1 <= limit) return "+1";
+					if (canAttack && shaCount <= 1) return "+1";
 					if (handCount > limit && shaCount > 0) return "-1";
 					if (canAttack) return "+1";
 					return "cancel2";
@@ -19327,6 +20390,28 @@ threed_danggu: {
 			delete player.storage.threed_suchou_last;
 			delete player.storage.threed_suchou_lastEvt;
 		},
+		// 标记呈现：同原生相谶（xianding.js:13963 `player.markSkillCharacter(event.name, target, "相谶", …)`）——
+		//   用「上次造成伤害的其他角色」的头像当 mark 图；没有这个人（还没发生过/已不在场）时退回默认「☯」文字 mark。
+		//   markcount（state+1）与悬浮文本仍走 intro，没变；角色头像 mark 没有 .image 子节点，
+		//   player.updateMark 的角标条件（player.js:4703）照样成立。
+		refreshMark(player) {
+			if (!player || !player.hasSkill("threed_suchou")) return;
+			const skill = lib.skill.threed_suchou;
+			const last = player.storage.threed_suchou_last;
+			const name = last && last.isIn && last.isIn() && last.name && get.character(last.name) ? last.name : null;
+			// ☯ 文字 mark（有 .background.skillmark 子节点）与角色头像 mark 的 DOM 结构不同，
+			// 换图不能原地改，必须删节点重建
+			if (player.marks.threed_suchou) {
+				player.marks.threed_suchou.delete();
+				delete player.marks.threed_suchou;
+			}
+			if (name) {
+				player.markSkillCharacter("threed_suchou", name, "夙雠", skill.intro.content);
+			} else {
+				player.markSkill("threed_suchou");
+			}
+			player.updateMarks();
+		},
 		intro: {
 			name: "夙雠",
 			markcount(storage, player) {
@@ -19399,7 +20484,7 @@ threed_danggu: {
 			}
 			if (isConsecutive && player.hasSkill("threed_suchou")) {
 				player.storage.threed_suchou_state = s + 1;
-				player.markSkill("threed_suchou");
+				lib.skill.threed_suchou.refreshMark(player);
 			}
 		},
 		subSkill: {
@@ -19420,7 +20505,7 @@ threed_danggu: {
 						player.storage.threed_suchou_lastEvt = trigger;
 						player.storage.threed_suchou_last = trigger.player;
 						if (player.hasSkill("threed_suchou")) {
-							player.markSkill("threed_suchou");
+							lib.skill.threed_suchou.refreshMark(player);
 						}
 					}
 				},
@@ -19449,7 +20534,7 @@ threed_danggu: {
 									(card, player2) => get.name(card, player2) === "sha" && player2.canRecast(card),
 									"allowChooseAll"
 								)
-								.set("ai", (card) => 6 - get.value(card))
+								.set("ai", (card) => 6 - get.value(card, get.player()))
 								.forResult();
 							if (res?.bool && res.cards?.length) {
 								await player.recast(res.cards);
@@ -19460,7 +20545,7 @@ threed_danggu: {
 					delete player.storage.threed_suchou_last;
 					delete player.storage.threed_suchou_lastEvt;
 					if (player.hasSkill("threed_suchou")) {
-						player.markSkill("threed_suchou");
+						lib.skill.threed_suchou.refreshMark(player);
 					}
 					if (s !== 0) {
 						game.log(player, "重置了", "#y夙雠");
@@ -19515,9 +20600,22 @@ threed_danggu: {
 						],
 						[0, labels.length]
 					)
-					.set("ai", () => {
-						// AI：只有在能真正受益时才额外触发（这里保守地不触发，避免白付弃牌代价）
-						return [];
+					.set("ai", (button) => {
+						const me = get.player();
+						const idx = candidates[labels.indexOf(button.link)];
+						if (idx !== 0) return 0; // ②无视距离在 useCard1 已无法影响目标选择
+						if (!me.isPhaseUsing()) return 0;
+						const trig = get.event().getTrigger();
+						const nm = trig?.card?.name;
+						if (!nm) return 0;
+						const moreSame = me.countCards("hs", (c) => c !== trig.card && !trig.cards?.includes(c) && get.name(c, me) === nm && me.hasUseTarget(c, null, false));
+						if (!moreSame) return 0;
+						const targets = (trig?.targets || []).filter((t) => t && t.isIn());
+						const enemyCount = targets.filter((t) => get.attitude(me, t) < 0 && t.countCards("he") > 0).length;
+						const allyCount = targets.filter((t) => get.attitude(me, t) > 0 && t.countCards("he") > 0).length;
+						const myLoss = Math.min(targets.length, me.countCards("he")) * 4.5;
+						const net = 5 + enemyCount * 5 - allyCount * 5.5 - myLoss;
+						return net > 0 ? net : 0;
 					})
 					.forResult();
 				if (result?.bool && result.links?.length) {
@@ -19577,12 +20675,33 @@ threed_danggu: {
 			if (player.countCards("h") !== 1 && player.countCards("he") < 3) return false;
 			return get.info("threed_sisheng").getList(event, player).length > 0;
 		},
+		hiddenCard(player, name) {
+			return (player.countCards("h") === 1 || player.countCards("he") >= 3) && get.type(name) === "basic";
+		},
 		chooseButton: {
 			dialog(event, player) {
 				return ui.create.dialog("死生", [get.info("threed_sisheng").getList(event, player), "vcard"], "hidden");
 			},
 			check(button) {
-				return get.player().getUseValue(get.autoViewAs({ name: button.link[2], nature: button.link[3] }, "unsure"));
+				const me = get.player();
+				const evt = get.event();
+				const parent = evt && typeof evt.getParent === "function" ? evt.getParent() : null;
+				if (!parent || parent.type !== "phase") return 1;
+				const vcard = get.autoViewAs({ name: button.link[2], nature: button.link[3] }, "unsure");
+				const useVal = me.getUseValue(vcard) || 0;
+				if (useVal <= 0) return 0;
+				if (me.countCards("h") === 1) {
+					const roundBonus = me.storage.threed_sisheng_round !== game.roundNumber ? 6 : 0;
+					const handLoss = get.value(me.getCards("h")[0], me);
+					return useVal + roundBonus - handLoss * 0.6;
+				}
+				const worst3 = me
+					.getCards("he")
+					.slice()
+					.sort((a, b) => get.value(a, me) - get.value(b, me))
+					.slice(0, 3)
+					.reduce((s, c) => s + get.value(c, me), 0);
+				return useVal - worst3;
 			},
 			prompt(links) {
 				return `###死生###<div class="text center">将三张牌或最后一张手牌当【${get.translation(links[0][2])}】使用</div>`;
@@ -19602,6 +20721,22 @@ threed_danggu: {
 						if (cards.length === 1) return player.countCards("h") === 1 && get.position(cards[0]) === "h";
 						return cards.length === 3;
 					},
+					check(card) {
+						const me = get.player();
+						if (me.countCards("h") === 1 && get.position(card) === "h") {
+							return ui.selected.cards.length ? -1 : 100 - get.value(card, me);
+						}
+						if (me.countCards("h") === 1 && ui.selected.cards.some((c) => get.position(c) === "h")) return -1;
+						return 15 - get.value(card, me);
+					},
+					ai1(card) {
+						const me = get.player();
+						if (me.countCards("h") === 1 && get.position(card) === "h") {
+							return ui.selected.cards.length ? -1 : 100 - get.value(card, me);
+						}
+						if (me.countCards("h") === 1 && ui.selected.cards.some((c) => get.position(c) === "h")) return -1;
+						return 15 - get.value(card, me);
+					},
 					position: "he",
 					log: false,
 					viewAs: { name: links[0][2], nature: links[0][3] },
@@ -19616,7 +20751,40 @@ threed_danggu: {
 		},
 		group: ["threed_sisheng_draw"],
 		ai: {
-			order: 5,
+			respondSha: true,
+			respondShan: true,
+			save: true,
+			skillTagFilter(player, tag, arg) {
+				if (arg === "respond") return false;
+				return player.countCards("h") === 1 || player.countCards("he") >= 3;
+			},
+			order(item, player) {
+				const me = player || get.player();
+				const evt = _status.event;
+				if (!evt || evt.type !== "phase") return 1;
+				const list = get.info("threed_sisheng").getList(evt, me);
+				if (!list.length) return 0;
+				let bestVal = 0, bestOrder = 0;
+				for (const info of list) {
+					const vcard = get.autoViewAs({ name: info[2], nature: info[3] }, "unsure");
+					const v = me.getUseValue(vcard) || 0;
+					if (v > bestVal) {
+						bestVal = v;
+						bestOrder = get.order(vcard, me) || 1;
+					}
+				}
+				if (bestVal <= 0) return 0;
+				if (me.countCards("h") === 1) {
+					return me.storage.threed_sisheng_round !== game.roundNumber ? Math.max(8, bestOrder + 0.1) : Math.max(1, bestOrder - 0.1);
+				}
+				const worst3 = me
+					.getCards("he")
+					.slice()
+					.sort((a, b) => get.value(a, me) - get.value(b, me))
+					.slice(0, 3)
+					.reduce((s, c) => s + get.value(c, me), 0);
+				return bestVal > worst3 ? Math.max(1, bestOrder - 0.2) : 0;
+			},
 		},
 		subSkill: {
 			draw: {
@@ -19687,7 +20855,12 @@ threed_danggu: {
 			// 玩家根本看不到刚"观看"的内容。
 			const pick = await player
 				.chooseCardButton(hand, `诬罔：${get.translation(target)}此次获得的牌，获得其中一张`, true)
-				.set("ai", (button) => get.value(button.link, player))
+				.set("target", target)
+				.set("ai", (button) => {
+					const me = get.player();
+					const tar = get.event().target;
+					return get.value(button.link, me) + (tar && get.attitude(me, tar) < 0 ? get.value(button.link, tar) * 0.5 : 0);
+				})
 				.forResult();
 			const gained = (pick?.links || []).filter((card) => get.position(card) === "h" && get.owner(card) === target);
 			if (!gained.length || !player.isIn() || !target.isIn()) return;
@@ -19720,7 +20893,8 @@ threed_danggu: {
 						.set("ai", () => {
 							const me = get.player();
 							const src = me.storage.threed_wuwang_source;
-							return Boolean(src && src.isIn() && get.attitude(me, src) < 0);
+							const trig = get.event().getTrigger();
+							return Boolean(src?.isIn() && trig?.card && get.effect(src, trig.card, me, me) > 0);
 						})
 						.forResult();
 					if (result?.bool) event.result = { bool: true };
@@ -19756,15 +20930,36 @@ threed_danggu: {
 			player
 				.when("chooseToCompareBegin")
 				.filter((evt2) => evt2.player === player && evt2.target === target)
-				.step(async () => {
+				.step(async (evt2) => {
 					const ask = await player
 						.chooseBool("抵讦：是否令所有拼点牌的点数均视为A？")
-						.set("ai", () => false)
+						.set("ai", () => {
+							const me = get.player();
+							const alive = game.filterPlayer((p) => p.isIn());
+							if (!alive.length) return false;
+							const maxC = Math.max(...alive.map((p) => p.countCards("h")));
+							const mxs = alive.filter((p) => p.countCards("h") === maxC);
+							if (mxs.some((m) => get.attitude(me, m) < 0 && m.countCards("h", "sha") > 0)) return false;
+							const shaCard = { name: "sha", isCard: true };
+							return get.effect(target, shaCard, me, me) > 0 && mxs.some((m) => get.attitude(me, m) > 0 && m.countCards("h", (c) => get.name(c) === "sha" && m.canUse(c, target, false, false)) > 0);
+						})
 						.forResult();
-					if (ask?.bool) useA = true;
+					if (ask?.bool) {
+						useA = true;
+						evt2.threedDijieUseA = true;
+					}
 				});
 			lib.threedDijieMark(player);
-			const result = await player.chooseToCompare(target).forResult();
+			const result = await player
+				.chooseToCompare(target)
+				.set("ai", (card) => {
+					const me = get.player();
+					const evt = get.event();
+					const cmp = evt.name === "chooseToCompare" ? evt : evt.getParent("chooseToCompare");
+					if (cmp?.threedDijieUseA && me === player) return 10 - get.value(card, me);
+					return get.number(card, me) * 1.5 - get.value(card, me) * 0.3;
+				})
+				.forResult();
 			if (!result || result.cancelled || (!result.player && !result.target)) return;
 			const winner = useA ? null : result.winner;
 			const participants = [player, target].filter((current) => current.isIn());
@@ -19777,26 +20972,25 @@ threed_danggu: {
 			for (const maxer of maxers) {
 				for (const loser of losers) {
 					if (!maxer.isIn() || !loser.isIn()) break;
-					// 「使用一张【杀】」= 使用**手牌中的实体【杀】**（非视为/凭空印牌）；此杀不计入次数、无距离限制。
-					// 可用性预检：第 3 参 false 跳过距离（player.js:10479），不传 includecard 不查次数。
 					if (!maxer.countCards("h", (card) => get.name(card) === "sha" && maxer.canUse(card, loser, false, false))) continue;
 					const confirm = await maxer
 						.chooseBool(`抵讦：是否对${get.translation(loser)}使用一张【杀】？（不计入次数、无距离限制）`)
 						.set("ai", () => {
 							const me = get.player();
-							return get.effect(loser, { name: "sha", isCard: true }, me, me) > 0;
+							return me.getCards("h").some((c) => get.name(c) === "sha" && me.canUse(c, loser, false, false) && get.effect(loser, c, me, me) > 0);
 						})
 						.forResult();
 					if (!confirm?.bool) continue;
 					// 选一张实体【杀】
 					const pick = await maxer
 						.chooseCard("h", true, 1, `抵讦：选择一张【杀】对${get.translation(loser)}使用`, (card) => get.name(card) === "sha")
-						.set("ai", (card) => get.value(card, maxer))
+						.set("ai", (card) => {
+							const me = get.player();
+							return get.effect(loser, card, me, me) * 2 - get.value(card, me) * 0.2;
+						})
 						.forResult();
 					const card = pick?.cards?.[0];
 					if (!card || get.name(card) !== "sha") continue;
-					// 目标固定为该没赢的角色，直接 useCard（无目标选择环节）；
-					// 第 4 参 false ⇒ addCount=false ⇒ 不计入【杀】的使用次数（player.js:7413-7414）。
 					await maxer.useCard(get.autoViewAs({ name: "sha", isCard: true }, [card]), [card], loser, false);
 				}
 			}
@@ -19806,7 +21000,17 @@ threed_danggu: {
 			order: 4,
 			result: {
 				target(player, target) {
-					return get.effect(target, { name: "sha", isCard: true }, player, player) > 0 ? 1 : -1;
+					if (get.attitude(player, target) >= 0) return -2;
+					const alive = game.filterPlayer((p) => p.isIn());
+					const maxC = Math.max(...alive.map((p) => p.countCards("h")));
+					const mxs = alive.filter((p) => p.countCards("h") === maxC);
+					const enemyMax = mxs.some((m) => get.attitude(player, m) < 0 && m.countCards("h") > 0);
+					if (enemyMax && !player.hasSkill("threed_zhuanyu")) return -1;
+					const shaEff = get.effect(target, { name: "sha", isCard: true }, player, player);
+					if (shaEff <= 0) return -1;
+					const allyHasSha = mxs.some((m) => get.attitude(player, m) > 0 && m.countCards("h", (c) => get.name(c) === "sha" && m.canUse(c, target, false, false)) > 0);
+					if (player.hasSkill("threed_zhuanyu") && !player.storage.threed_dijie_reached) return allyHasSha ? 2 : 0.8;
+					return allyHasSha ? 1.5 : 0.2;
 				},
 			},
 		},
@@ -19923,7 +21127,15 @@ threed_danggu: {
 			const result = await player
 				.chooseBool(`御境：是否令${get.translation(receivers)}依次各获得${get.translation(source)}一张牌？`, "若如此做，“御境”于本轮内失效")
 				.set("src", source)
-				.set("ai", () => get.attitude(get.player(), get.event().src) < 0)
+				.set("recs", receivers)
+				.set("ai", () => {
+					const me = get.player();
+					const src = get.event().src;
+					const recs = get.event().recs || [];
+					const actual = recs.slice(0, src.countCards("he"));
+					const gainNet = actual.reduce((s, r) => s + get.sgn(get.attitude(me, r)), 0) - get.sgn(get.attitude(me, src)) * actual.length;
+					return gainNet > 0;
+				})
 				.forResult();
 			if (!result || !result.bool) {
 				return;
@@ -20013,8 +21225,7 @@ threed_danggu: {
 			event.result = await player
 				.chooseBool(get.prompt("threed_wangling2", lord), "于本回合内交换“御境”的两项宾语：较长路径经过主公、较短路径经过你")
 				.set("att", get.attitude(player, lord))
-				.set("eff", get.effect(lord, trigger.card, trigger.player, player))
-				.set("ai", () => get.event().att > 0 && get.event().eff < 0)
+				.set("ai", () => get.event().att > 0)
 				.forResult();
 		},
 		async content(event, trigger, player) {
@@ -20028,7 +21239,13 @@ threed_danggu: {
 			const result = await lord
 				.chooseBool(`${get.translation(player)}发动了【望陵】`, `是否摸两张牌，并令${get.translation(player)}本回合内不能发动“御境”？`)
 				.set("att", get.attitude(lord, player))
-				.set("ai", () => get.event().att <= 0)
+				.set("ai", () => {
+					const me = get.player();
+					if (get.event().att <= 0) return true;
+					const hasShan = me.countCards("hs", (c) => get.name(c, me) === "shan") > 0;
+					if (me.hp >= 3 && hasShan && me.needsToDiscard() > 2) return false;
+					return true;
+				})
 				.forResult();
 			if (!result || !result.bool) {
 				return;
@@ -20054,7 +21271,10 @@ threed_danggu: {
 		async cost(event, trigger, player) {
 			const result = await player
 				.chooseBool(get.prompt("threed_jizhu"), "亮出牌堆顶的一张牌，若其与你此次使用或打出的牌牌名字数相等，将这两张牌交给一名非当前回合角色")
-				.set("ai", () => true)
+				.set("ai", () => {
+					const me = get.player();
+					return game.hasPlayer((t) => t !== _status.currentPhase && t.isIn() && get.attitude(me, t) > 0);
+				})
 				.forResult();
 			if (result?.bool) event.result = { bool: true };
 		},
@@ -20084,7 +21304,14 @@ threed_danggu: {
 					true,
 					(card, player2, target) => target !== _status.currentPhase && target.isIn()
 				)
-				.set("ai", (target) => get.attitude(get.player(), target))
+				.set("ai", (target) => {
+					const me = get.player();
+					const att = get.attitude(me, target);
+					if (att <= 0) return att;
+					const nogainScale = target.hasSkillTag("nogain") ? 0.2 : 1;
+					const overflowPenalty = target.needsToDiscard() > 0 ? -0.5 : 0.5;
+					return att * nogainScale + (target === me ? 1 : 0) + overflowPenalty;
+				})
 				.forResult();
 			if (!result?.targets?.length) {
 				await game.cardsDiscard([topCard]);
@@ -20117,7 +21344,7 @@ threed_danggu: {
 		async cost(event, trigger, player) {
 			const result = await player
 				.chooseBool(get.prompt("threed_jutu"), "改为摸四张牌，然后明置这些牌且令这些牌不计入手牌上限")
-				.set("ai", () => true)
+				.set("ai", () => (get.event().getTrigger()?.num || 0) < 4)
 				.forResult();
 			if (result?.bool) event.result = { bool: true };
 		},
@@ -20189,6 +21416,7 @@ threed_danggu: {
 			});
 		},
 		filter(event, player) {
+			if ((!player.isUnderControl(true) || _status.auto) && player.storage.threed_yixu_ai_ban === game.phaseNumber) return false;
 			const record = player.storage.threed_yixu_type;
 			return lib.skill.threed_yixu.usableCards(player, record).length > 0;
 		},
@@ -20196,11 +21424,39 @@ threed_danggu: {
 			const record = player.storage.threed_yixu_type;
 			const cards = lib.skill.threed_yixu.usableCards(player, record);
 			if (!cards.length) return;
+			const evalCard = (me, c) => {
+				const prev = me.storage.threed_yixu_use;
+				me.storage.threed_yixu_use = c;
+				try {
+					return me.getUseValue(c) || 0;
+				} finally {
+					if (prev === undefined) delete me.storage.threed_yixu_use;
+					else me.storage.threed_yixu_use = prev;
+				}
+			};
 			const result = await player
 				.chooseCard("h", false, 1, `疑絮：将一张明置${record ? get.translation(record) + "牌" : "牌"}当之原牌使用（目标上限+1）`, (card) => cards.includes(card))
-				.set("ai", (card) => get.value(card, player))
+				.set("ai", (card) => {
+					const me = get.player();
+					const val = evalCard(me, card);
+					if (val <= 0) return -1;
+					let typeBonus = 0;
+					if (!me.storage.threed_yixu_type) {
+						const t2 = get.type2(card, me);
+						for (const other of cards) {
+							if (other !== card && get.type2(other, me) === t2) {
+								const ov = evalCard(me, other);
+								if (ov > 0) typeBonus += ov * 0.4;
+							}
+						}
+					}
+					return val + typeBonus;
+				})
 				.forResult();
-			if (!result?.bool || !result.cards?.length) return;
+			if (!result?.bool || !result.cards?.length) {
+				if (!player.isUnderControl(true) || _status.auto) player.storage.threed_yixu_ai_ban = game.phaseNumber;
+				return;
+			}
 			const card = result.cards[0];
 			if (!player.getCards("h").includes(card)) return;
 			player.storage.threed_yixu_use = card;
@@ -20208,6 +21464,8 @@ threed_danggu: {
 			delete player.storage.threed_yixu_use;
 			if (useResult?.bool && get.position(card) !== "h" && !player.getCards("h").includes(card)) {
 				player.storage.threed_yixu_type = get.type2(card, player);
+			} else if (!player.isUnderControl(true) || _status.auto) {
+				player.storage.threed_yixu_ai_ban = game.phaseNumber;
 			}
 		},
 		group: ["threed_yixu_reset"],
@@ -20219,10 +21477,39 @@ threed_danggu: {
 			},
 		},
 		ai: {
-			order: 6,
+			order(item, player) {
+				const me = player || get.player();
+				const cards = lib.skill.threed_yixu.usableCards(me, me.storage.threed_yixu_type);
+				let bestOrder = 0;
+				const prev = me.storage.threed_yixu_use;
+				try {
+					for (const c of cards) {
+						me.storage.threed_yixu_use = c;
+						if ((me.getUseValue(c) || 0) > 0) {
+							bestOrder = Math.max(bestOrder, get.order(c, me) || 5);
+						}
+					}
+				} finally {
+					if (prev === undefined) delete me.storage.threed_yixu_use;
+					else me.storage.threed_yixu_use = prev;
+				}
+				return bestOrder;
+			},
 			result: {
 				player(player) {
-					return lib.skill.threed_yixu.usableCards(player, player.storage.threed_yixu_type).length ? 1 : 0;
+					const cards = lib.skill.threed_yixu.usableCards(player, player.storage.threed_yixu_type);
+					const prev = player.storage.threed_yixu_use;
+					try {
+						return cards.some((c) => {
+							player.storage.threed_yixu_use = c;
+							return (player.getUseValue(c) || 0) > 0;
+						})
+							? 1
+							: 0;
+					} finally {
+						if (prev === undefined) delete player.storage.threed_yixu_use;
+						else player.storage.threed_yixu_use = prev;
+					}
 				},
 			},
 		},
@@ -20235,6 +21522,7 @@ threed_danggu: {
 				content(event, trigger, player) {
 					delete player.storage.threed_yixu_type;
 					delete player.storage.threed_yixu_use;
+					delete player.storage.threed_yixu_ai_ban;
 					if (player.hasSkill("threed_yixu")) player.unmarkSkill("threed_yixu");
 				},
 			},
@@ -20250,7 +21538,15 @@ threed_danggu: {
 		async cost(event, trigger, player) {
 			const result = await player
 				.chooseBool(get.prompt("threed_yinlang"), "令此回合未成为你使用牌目标的角色依次获得本回合进入弃牌堆的一张牌")
-				.set("ai", () => true)
+				.set("ai", () => {
+					const me = get.player();
+					const evt = get.event().getTrigger();
+					const phase = lib.threedYinlangPhase(evt);
+					const pool = lib.threedYinlangPool(phase);
+					const targets = lib.threedYinlangTargets(me).slice(0, pool.length);
+					const net = targets.reduce((s, t) => s + get.sgn(get.attitude(me, t)), 0);
+					return net > 0 || (targets.length === 1 && targets[0] === me);
+				})
 				.forResult();
 			if (result?.bool) event.result = { bool: true };
 		},
@@ -20265,8 +21561,12 @@ threed_danggu: {
 				const result = await player
 					.chooseButton([`引狼：选择交给${get.translation(target)}的一张牌`, [pool.slice(), "card"]], true)
 					.set("ai", (button) => {
+						const me = get.player();
 						const tar = get.event().target;
-						return 6 - get.value(button.link, tar);
+						const val = get.value(button.link, tar);
+						if (get.attitude(me, tar) > 0) return val + 10;
+						const shaRisk = get.name(button.link, false) === "sha" && me.hp <= 2 ? 4 : 0;
+						return 20 - val - shaRisk;
 					})
 					.set("target", target)
 					.forResult();
@@ -20306,7 +21606,12 @@ threed_danggu: {
 					const source = player.storage.threed_yinlang_source;
 					const result = await player
 						.chooseBool(`引狼：是否令${get.translation(source)}成为${get.translation(trigger.card)}的额外目标？`)
-						.set("ai", () => get.attitude(player, player.storage.threed_yinlang_source) < 0)
+						.set("ai", () => {
+							const me = get.player();
+							const src = me.storage.threed_yinlang_source;
+							const trig = get.event().getTrigger();
+							return Boolean(src?.isIn() && trig?.card && get.effect(src, trig.card, me, me) > 0);
+						})
 						.forResult();
 					if (result?.bool) event.result = { bool: true };
 				},
@@ -20367,7 +21672,7 @@ threed_danggu: {
 						"分野：视为对一名不同的败方角色使用【杀】（无距离限制、不计入次数）",
 						(card, player2, current) => available.includes(current) && current.isIn()
 					)
-					.set("ai", (current) => get.effect(current, { name: "sha", isCard: true }, winner, winner))
+					.set("ai", (current) => get.effect(current, { name: "sha", isCard: true }, get.player(), get.player()))
 					.forResult();
 				if (!result?.targets?.length) continue;
 				const loser = result.targets[0];
@@ -20382,7 +21687,11 @@ threed_danggu: {
 			order: 5,
 			result: {
 				target(player, target) {
-					return -get.attitude(player, target);
+					if (get.attitude(player, target) >= 0) return -2;
+					const blueTeam = game.countPlayer((c) => c.isIn() && c.countCards("h") > 0 && get.attitude(c, player) > 0);
+					const redTeam = game.countPlayer((c) => c.isIn() && c.countCards("h") > 0 && get.attitude(c, target) > 0);
+					if (blueTeam + 1 < redTeam) return -2;
+					return get.effect(target, { name: "sha", isCard: true }, player, player) > 0 ? 1.5 : 0.3;
 				},
 			},
 		},
@@ -20421,7 +21730,10 @@ threed_danggu: {
 			if (!candidates.length) return;
 			const result = await player
 				.chooseTarget(`逝潮：选择手牌数为全场第${rank}大的角色`, true, (card, player2, current) => candidates.includes(current))
-				.set("ai", (current) => -get.attitude(player, current) * (current.countCards("h") + 1))
+				.set("ai", (current) => {
+					const me = get.player();
+					return get.attitude(me, current) + (current === me ? 2 : 0);
+				})
 				.forResult();
 			const target = result?.targets?.[0];
 			if (!target?.isIn()) return;
@@ -20486,7 +21798,14 @@ threed_danggu: {
 					const source = trigger.source;
 					const result = await source
 						.chooseBool(`逝潮：是否防止对${get.translation(player)}造成的伤害，并令“第（）大”的数字+1？`)
-						.set("ai", () => get.attitude(source, player) > 0)
+						.set("ai", () => {
+							const src = get.player();
+							const att = get.attitude(src, player);
+							if (att > 0) return true;
+							const trig = get.event().getTrigger();
+							const rank = player.storage?.threed_shichao_rank || 1;
+							return Boolean(att < 0 && trig?.num === 1 && player.hp >= 3 && rank <= 2 && get.damageEffect(player, src, src) <= 0);
+						})
 						.forResult();
 					if (result?.bool) event.result = { bool: true };
 				},
@@ -20547,8 +21866,11 @@ threed_danggu: {
 			// event.filterCard(vcard) = cardEnabled + cardUsable(查 stat.card[牌名] 次数) + 目标预检，
 			// 次数满会把杀从候选滤掉 → 改为 cardEnabled（牌规则，挡【闪】等无 enable 的牌）
 			// + hasUseTarget(vcard, null, false)（存在合法目标且不查次数，保留距离限制）。
+			// 常规出牌窗走 cardEnabled + hasUseTarget(不查次数)；受限响应窗（dying/respondShan/wuxie）走 event.filterCard
+			const restricted = typeof event.filterCard === "function" && event.filterCard !== lib.filter.filterCard;
 			return cards.some((card) => {
 				const vcard = lib.threedHuiguVCard(card);
+				if (restricted) return event.filterCard(vcard, player, event);
 				if (!lib.filter.cardEnabled(vcard, player, event)) return false;
 				return player.hasUseTarget(vcard, null, false);
 			});
@@ -20559,12 +21881,12 @@ threed_danggu: {
 		},
 		chooseButton: {
 			dialog(event, player) {
-				// 候选过滤与 filter 同口径（不含次数，见 filter 注释）——不能用 event.filterCard，
-				// 次数满时它会把【杀】滤出候选窗（「有杀在弃牌堆却印不了」实锤）
+				const restricted = typeof event.filterCard === "function" && event.filterCard !== lib.filter.filterCard;
 				const cards = lib
 					.threedHuiguCards()
 					.filter((card) => {
 						const vcard = lib.threedHuiguVCard(card);
+						if (restricted) return event.filterCard(vcard, player, event);
 						if (!lib.filter.cardEnabled(vcard, player, event)) return false;
 						return player.hasUseTarget(vcard, null, false);
 					});
@@ -20642,13 +21964,17 @@ threed_danggu: {
 				const me = player || get.player();
 				if (!me || !me.hasSkill("jiu")) return 0;
 				const evt = _status.event;
+				const restricted = typeof evt?.filterCard === "function" && evt.filterCard !== lib.filter.filterCard;
 				const cards = lib.threedHuiguCards().filter((card) => {
-					// 与 filter 同口径（不含次数）：次数满时 AI 也应能算出绘骨可发动
 					const vcard = lib.threedHuiguVCard(card);
+					if (restricted) return evt.filterCard(vcard, me, evt);
 					if (!lib.filter.cardEnabled(vcard, me, evt)) return false;
 					return me.hasUseTarget(vcard, null, false);
 				});
 				if (!cards.length) return 0;
+				if (restricted) {
+					return Math.max(1, ...cards.map((c) => get.order(lib.threedHuiguVCard(c), me) || 1));
+				}
 				let best = 0, order = 0;
 				for (const card of cards) {
 					const vcard = lib.threedHuiguVCard(card);
@@ -20772,7 +22098,9 @@ threed_danggu: {
 		},
 		ai: {
 			effect: {
-				player_use: [1, 2],
+				player_use(card, player, target) {
+					if (!player.storage?.threed_qingxian_busy) return [1, 0.6];
+				},
 			},
 		},
 	},
@@ -20794,6 +22122,41 @@ threed_danggu: {
 			// 只在无懈窗可用（含延时锦囊判定窗，两处引擎都设 type:"wuxie"）
 			return event.type === "wuxie";
 		},
+		onChooseToUse(event) {
+			if (event.type !== "wuxie" || !event.ai1 || event.ai1._threed_ninglan_wrapped) return;
+			const origAi1 = event.ai1;
+			const wrapped = function (card, player, evt) {
+				let score = origAi1.apply(this, arguments);
+				if (card === "threed_ninglan") {
+					const me = player || get.player();
+					const damaged = me.getRoundHistory("damage", (e) => (e.num || 0) > 0).length > 0;
+					const usedWuxie = me.getRoundHistory("useCard", (e) => e?.card?.name === "wuxie").length > 0;
+					const evalSelfOrTarget = (t) => {
+						if (damaged && t.countCards("he") > 0) {
+							return -get.sgn(get.attitude(me, t)) * Math.min(2, t.countCards("he")) * 2;
+						}
+						return get.damageEffect(t, me, me, "ice");
+					};
+					let bestPenalty = -Infinity;
+					if (usedWuxie) {
+						bestPenalty = evalSelfOrTarget(me);
+						if (!damaged && me.hp <= 1 && !me.hasCard((c) => get.name(c, me) === "tao" || get.name(c, me) === "jiu", "hs")) {
+							return -999;
+						}
+					} else {
+						for (const t of game.filterPlayer((cur) => cur.isIn())) {
+							const sc = evalSelfOrTarget(t);
+							if (sc > bestPenalty) bestPenalty = sc;
+						}
+					}
+					if (bestPenalty < -1 && score < 5) return -1;
+					score += bestPenalty * 0.5;
+				}
+				return score;
+			};
+			wrapped._threed_ninglan_wrapped = true;
+			event.ai1 = wrapped;
+		},
 		prompt: "凝澜：分配1点冰冻伤害，视为使用不可被响应的【无懈可击】",
 		async precontent(event, trigger, player) {
 			// 与描述同源：本轮历史（getHistory 只看本回合，本轮必须用 getRoundHistory）
@@ -20805,7 +22168,13 @@ threed_danggu: {
 				// ① 分配对象：任意角色（可以给自己）—— 取消即放弃本次发动
 				const choose = await player
 					.chooseTarget("凝澜：分配1点冰冻伤害（选择受到此冰冻伤害的角色）")
-					.set("ai", (target2) => get.damageEffect(target2, player, player, "ice"))
+					.set("ai", (target2) => {
+						const me = get.player();
+						if (damaged && target2.countCards("he") > 0) {
+							return -get.sgn(get.attitude(me, target2)) * Math.min(2, target2.countCards("he")) * 2;
+						}
+						return get.damageEffect(target2, me, me, "ice");
+					})
 					.forResult();
 				if (!choose?.bool || !choose.targets?.length) {
 					event.result.cancel = true;
@@ -20855,7 +22224,13 @@ threed_danggu: {
 			// 拼点骨架：双方有手牌才有效；cancelled 时 forResult 为 {cancelled:true,bool:false}
 			const doCompare = async () => {
 				if (!player.isIn() || !target.isIn() || !player.canCompare(target)) return null;
-				const res = await player.chooseToCompare(target).forResult();
+				const res = await player
+					.chooseToCompare(target)
+					.set("ai", (card) => {
+						const me = get.player();
+						return get.number(card, me) * 1.5 - get.value(card, me) * 0.3;
+					})
+					.forResult();
 				return res && !res.cancelled ? res : null;
 			};
 			// 「每次没赢后」：可摸一张牌，然后将一张手牌当【随机应变】使用（平局算没赢）
@@ -20878,7 +22253,12 @@ threed_danggu: {
 						position: "h",
 						prompt: `击湍：将一张手牌当【随机应变】（视为【${get.translation(suiji.name)}】）使用`,
 						selectCard: 1,
-						ai: (card) => 10 - get.value(card),
+						ai: (card) => {
+							const me = get.player();
+							const useVal = me.getUseValue(suijiCard) || 0;
+							if (useVal <= 0) return -1;
+							return useVal - get.value(card, me) * 0.8 + 4;
+						},
 					})
 					.forResult();
 				if (!pick?.bool || !pick.cards?.length) return;
@@ -20890,7 +22270,7 @@ threed_danggu: {
 						forced: true,
 						prompt: `击湍：将一张手牌当【随机应变】使用`,
 						logSkill: "threed_jitun",
-						ai: (target2) => get.effect(target2, suijiCard, player, player),
+						ai: (target2) => (get.itemtype(target2) === "player" ? get.effect(target2, suijiCard, get.player(), get.player()) : 1),
 					})
 					.forResult();
 			};
@@ -20912,7 +22292,10 @@ threed_danggu: {
 			order: 5,
 			result: {
 				target(player, target) {
-					return -get.attitude(player, target);
+					if (get.attitude(player, target) >= 0) return -2;
+					const juedouEff = get.effect(target, { name: "juedou", isCard: true }, player, player);
+					const shaDiff = player.countCards("h", "sha") - Math.ceil(target.countCards("h") * 0.35);
+					return juedouEff + (shaDiff >= 0 ? 1 : -1);
 				},
 			},
 		},
@@ -21030,6 +22413,7 @@ threed_danggu: {
 					selectTarget: 1,
 					ai(target) {
 						const me = _status.event.player;
+						if (me.getHandcardLimit() <= 0) return 0;
 						return -get.attitude(me, target) * target.countCards("h");
 					},
 				})
@@ -21047,7 +22431,11 @@ threed_danggu: {
 			// ② 取目标至多 max 张手牌（暗置选择：看牌背）
 			const cardResult = await player
 				.choosePlayerCard(target, "h", [1, max], `按权：暗置${get.translation(target)}至多${get.cnNumber(max)}张手牌`)
-				.set("ai", () => Math.random())
+				.set("ai", () => {
+					const me = get.player();
+					const want = Math.min(max, Math.max(1, me.getHandcardLimit()));
+					return ui.selected.buttons.length < want ? 1 : -1;
+				})
 				.forResult();
 			if (!cardResult.bool || !cardResult.cards || !cardResult.cards.length) {
 				event.result = { bool: false };
@@ -21062,7 +22450,11 @@ threed_danggu: {
 			} else {
 				const hostResult = await player
 					.chooseCard("h", [num, num], `按权：选择${get.cnNumber(num)}张手牌，“柄”将暗置于其下`)
-					.set("ai", (card) => 6 - get.value(card, _status.event.player))
+					.set("ai", (card) => {
+						const me = _status.event.player;
+						const bonus = ["shan", "wuxie", "sha", "tao"].includes(card.name) ? 3 : 0;
+						return get.value(card, me) + bonus;
+					})
 					.forResult();
 				if (!hostResult.bool || !hostResult.cards || hostResult.cards.length !== num) {
 					event.result = { bool: false };
@@ -21197,6 +22589,34 @@ threed_danggu: {
 	threed_renbian: {
 		audio: 2,
 		// 两个分支的入口/条件都不同（R2：同一技能对象不能写两套 filter/content）⇒ 拆 subSkill 进 group
+		// AI：避免无故在残血/低收益时使用“柄”（会掉 1 血），优先先出压着“柄”的底牌白嫖收获
+		mod: {
+			aiOrder(player, card, num) {
+				if (get.itemtype(card) !== "card") return;
+				const entries = lib.skill.threed_anquan?.$entries?.(player) || [];
+				if (card.hasGaintag?.("threed_anquan")) {
+					const hasHost = entries.some((e) => e.hand && (e.cards || []).includes(card.cardid) && player.getCards("h").some((h) => h.cardid === e.hand));
+					if (hasHost) {
+						const nm = get.name(card, player);
+						if (player.hp <= 1 && nm !== "tao" && nm !== "jiu") return 0;
+						return num - 6;
+					}
+				}
+				if (entries.some((e) => e.hand === card.cardid && (e.cards || []).length > 0)) {
+					return num + 2;
+				}
+			},
+			aiUseful(player, card, num) {
+				if (get.itemtype(card) !== "card" || !card.hasGaintag?.("threed_anquan")) return;
+				const entries = lib.skill.threed_anquan?.$entries?.(player) || [];
+				const hasHost = entries.some((e) => e.hand && (e.cards || []).includes(card.cardid) && player.getCards("h").some((h) => h.cardid === e.hand));
+				if (hasHost) {
+					const nm = get.name(card, player);
+					if (player.hp <= 1 && nm !== "tao" && nm !== "jiu") return num + 8;
+					return num + 4;
+				}
+			},
+		},
 		group: ["threed_renbian_host", "threed_renbian_use"],
 		subSkill: {
 			// ① 你使用或打出一张牌时，你可获得此牌下的“柄”
@@ -21338,12 +22758,26 @@ threed_danggu: {
 				.set("prompt", "游学：选定你的行动次序（虚位），摸牌数为虚位移动的距离")
 				.set("prompt2", `当前距离计算基准：第${previous}座`)
 				.set("ai", () => {
+					const me = get.player();
+					const upperScore = (candSeat) => {
+						if (!me.hasSkill("threed_chengjing")) return 0;
+						const upper = game.players.find((p) => (p.seatNum || game.players.indexOf(p) + 1) === (candSeat === 1 ? total : candSeat - 1));
+						const lower = game.players.find((p) => (p.seatNum || game.players.indexOf(p) + 1) === (candSeat === total ? 1 : candSeat + 1));
+						let bonus = 0;
+						if (upper?.isIn?.()) {
+							const lastCards = lib.threedChengjingLastCards?.(upper) || [];
+							bonus += Math.min(2, lastCards.length * 0.5);
+						}
+						if (lower?.isIn?.() && get.attitude(me, lower) !== 0) bonus += 0.3;
+						return bonus;
+					};
 					let best = String(actual);
-					let bestDistance = -1;
+					let bestScore = -1;
 					for (const option of options) {
 						const distance = lib.threedYouxueDistance(previous, Number(option), total);
-						if (distance > bestDistance) {
-							bestDistance = distance;
+						const sc = distance * 2 + upperScore(Number(option));
+						if (sc > bestScore) {
+							bestScore = sc;
 							best = option;
 						}
 					}
@@ -21414,7 +22848,14 @@ threed_danggu: {
 				return ui.create.dialog("承经", [get.info("threed_chengjing").$list(event, player), "vcard"], "hidden");
 			},
 			check(button) {
-				return get.player().getUseValue(get.autoViewAs({ name: button.link[2], nature: button.link[3] }, "unsure"));
+				const me = get.player();
+				const vcard = get.autoViewAs({ name: button.link[2], nature: button.link[3] }, "unsure");
+				const useVal = me.getUseValue(vcard) || 0;
+				if (useVal <= 0) return 0;
+				const minCost = me.getCards("hes").reduce((m, c) => Math.min(m, get.value(c, me) + (c.hasGaintag?.("threed_anquan") ? 6 : 0)), Infinity);
+				const lower = lib.threedYouxueLower(me);
+				const lowerBonus = lower?.isIn?.() && get.attitude(me, lower) !== 0 ? 1.5 : 0;
+				return useVal + lowerBonus - minCost * 0.6;
 			},
 			prompt(links) {
 				const upper = lib.threedYouxueUpper(get.player());
@@ -21428,6 +22869,14 @@ threed_danggu: {
 					selectCard: 1,
 					log: false,
 					viewAs: { name: links[0][2], nature: links[0][3] },
+					check(card) {
+						const me = get.player();
+						return 15 - get.value(card, me) - (card.hasGaintag?.("threed_anquan") ? 10 : 0);
+					},
+					ai1(card) {
+						const me = get.player();
+						return 15 - get.value(card, me) - (card.hasGaintag?.("threed_anquan") ? 10 : 0);
+					},
 					async precontent(event, trigger, player) {
 						player.logSkill("threed_chengjing");
 						event._threed_chengjing = true;
@@ -21437,7 +22886,27 @@ threed_danggu: {
 		},
 		group: ["threed_chengjing_after"],
 		ai: {
-			order: 5,
+			order(item, player) {
+				const me = player || get.player();
+				const evt = _status.event;
+				const list = get.info("threed_chengjing").$list(evt, me);
+				if (!list.length) return 0;
+				const upper = lib.threedYouxueUpper(me);
+				const lower = lib.threedYouxueLower(me);
+				const minCost = me.getCards("hes").reduce((m, c) => Math.min(m, get.value(c, me) + (c.hasGaintag?.("threed_anquan") ? 6 : 0)), Infinity);
+				let best = 0;
+				let bestOrder = 0;
+				for (const entry of list) {
+					const vcard = get.autoViewAs({ name: entry[2], nature: entry[3] }, "unsure");
+					const val = me.getUseValue(vcard) || 0;
+					const lowerBonus = lower?.isIn?.() ? (get.attitude(me, lower) !== 0 ? 1 : 0) : 0;
+					if (val + lowerBonus - minCost * 0.5 > best) {
+						best = val + lowerBonus - minCost * 0.5;
+						bestOrder = get.order(vcard, me) || 5;
+					}
+				}
+				return best > 0 ? bestOrder : 0;
+			},
 		},
 		subSkill: {
 			after: {
@@ -21456,7 +22925,13 @@ threed_danggu: {
 					const result = await player
 						.chooseControl("+1", "-1", "cancel2")
 						.set("prompt", `承经：是否令${get.translation(lower)}下回合的${kind === "draw" ? "摸牌数" : "手牌上限"}+1或-1？`)
-						.set("ai", () => (kind === "draw" ? 0 : lower === player ? 0 : 1))
+						.set("ai", () => {
+							const me = get.player();
+							const att = get.attitude(me, lower);
+							if (att > 0) return 0;
+							if (att < 0) return 1;
+							return 2;
+						})
 						.forResult();
 					if (!result?.control || result.control === "cancel2") return;
 					const delta = result.control === "+1" ? 1 : -1;
@@ -21765,6 +23240,7 @@ lib.threedXuanlunPutBottom = async (player, cards) => {
 		.set("list", [["置于牌堆底", cards]])
 		.set("filterOk", (moved) => moved[0].length == cards.length)
 		.set("processAI", (list) => {
+			// 置底时低价值放后/高价值按需要排序；通常最废的先放或留最差
 			const pool = list[0][1].slice(0).sort((a, b) => get.value(b, player) - get.value(a, player));
 			return [pool];
 		})
@@ -21796,6 +23272,17 @@ lib.threedXuanlunSettle = async (player) => {
 			])
 			.set("dialogcontrol", true)
 			.set("prompt", "玄论：请选择一项")
+			.set("ai", () => {
+				const me = get.player();
+				const sorted = me.getCards("he").slice().sort((a, b) => get.value(a, me) - get.value(b, me));
+				const worst4 = sorted.slice(0, 4);
+				const loss = worst4.reduce((s, c) => s + Math.max(0, get.value(c, me)), 0);
+				const hasCriticalTao = me.hp <= 2 && worst4.some((c) => get.name(c, me) === "tao" || get.name(c, me) === "jiu");
+				const lockThreshold = me.hasSkill("threed_langhuai") ? 28 : 24;
+				// 失去 4 张总值过高或残血保命濒危时，选择删除「可以」保住这 4 张牌
+				if (hasCriticalTao || (me.hp <= 2 && me.countCards("he") <= 5 && loss >= 18) || loss >= lockThreshold) return 1;
+				return 0;
+			})
 			.forResult();
 		locked = !!result?.control && result.control.includes("删除");
 	}
@@ -21808,7 +23295,7 @@ lib.threedXuanlunSettle = async (player) => {
 	}
 	const pick = await player
 		.chooseCard("he", 4, true, "玄论：选择四张牌以任意顺序置于牌堆底")
-		.set("ai", (card) => 6 - get.value(card))
+		.set("ai", (card) => 20 - get.value(card, get.player()))
 		.forResult();
 	if (pick?.cards?.length) {
 		await lib.threedXuanlunPutBottom(player, pick.cards);
@@ -22288,8 +23775,9 @@ lib.threedGuruiTransfer = async function (trigger, player) {
 		.set("ai", () => {
 			const player2 = get.player();
 			const oldEffect = (trigger.targets || []).reduce((s, t) => s + get.effect(t, card, actor, player2), 0);
-			const best = valid.map((t) => get.effect(t, card, actor, player2)).sort((a, b) => b - a)[0];
-			return best > oldEffect;
+			const sortedEffs = valid.map((t) => get.effect(t, card, actor, player2)).sort((a, b) => b - a);
+			const best = sortedEffs.slice(0, need).reduce((s, v) => s + v, 0);
+			return best > oldEffect + (oldEffect > 0 ? 2 : 0);
 		})
 		.forResult();
 	if (!want?.bool) return;
@@ -22299,7 +23787,7 @@ lib.threedGuruiTransfer = async function (trigger, player) {
 			need,
 			(c, player2, target) => actor.canUse(card, target)
 		)
-		.set("ai", (target) => get.effect(target, card, actor, player))
+		.set("ai", (target) => get.effect(target, card, actor, get.player()))
 		.forResult();
 	if (!res?.bool || !res.targets?.length) return;
 	trigger.targets.length = 0;
@@ -22729,7 +24217,7 @@ lib.threedPanJunBestShift = (player, slotRole, deltaSign, findFirst = false) => 
 					valDelta += get.value(pairs[i][slotRole], player) - get.value(chosenBySlot[i], player);
 				}
 			}
-			const score = Math.abs(after - before) * 5 + valDelta;
+			const score = (after - before) * 5 + valDelta;
 			if (score > bestScore) {
 				bestScore = score;
 				const slotRows = pairs.map((pair, i) => [chosenBySlot[i] || pair[slotRole]]);
@@ -23006,15 +24494,34 @@ const threedZhishuPickable = (player, card, targets) => {
 	return out;
 };
 
-// AI：挑一条对自己最有利的限制。限制敌人 = 正收益，限制自己/队友 = 负收益。纯函数、无副作用。
-const threedZhishuAiPick = (player, list) => {
+// AI：挑一条对自己最有利的限制（综合摸1收益 + 限制敌友 + 自身可用手牌受阻）。纯函数、无副作用。
+const threedZhishuAiPick = (player, list, suit = null) => {
 	if (!list?.length) return null;
+	const drawBonus = player.hasSkillTag("nogain") ? 0 : 1.5;
 	const score = (group) => {
-		let num = 0;
+		let num = drawBonus;
 		for (const current of game.filterPlayer()) {
 			if (current.group !== group) continue;
 			const att = current === player ? 0 : get.attitude(player, current);
 			num += att < 0 ? 1 : att > 0 ? -1 : -0.25;
+		}
+		if (suit) {
+			for (const c of player.getCards("hs")) {
+				if (!player.hasUseTarget(c, null, false)) continue;
+				const cSuit = get.suit(c, player);
+				if (cSuit === suit) {
+					// 该花色本阶段仅能指定该势力：若对非该势力友方/自己有强需求（如桃/无中）且自己非该势力，扣分
+					const info = get.info(c);
+					if ((info?.selectTarget === -1 || get.name(c, player) === "wuzhong" || get.name(c, player) === "tao") && player.group !== group) {
+						num -= 1.2;
+					}
+				} else {
+					// 其他花色无法指定该势力：若为攻击牌且敌人都在该势力，略扣分
+					if (get.tag(c, "damage") && game.hasPlayer((cur) => cur.group === group && get.attitude(player, cur) < 0 && player.canUse(c, cur))) {
+						num -= 0.4;
+					}
+				}
+			}
 		}
 		return num;
 	};
@@ -23067,18 +24574,20 @@ const threedXunluScore = (player, target, trigger) => {
 	const cards = threedZhishuDiscardPile(rec.map((one) => one.suit).unique());
 	if (!cards.length) return 0;
 	let max = 0;
-	for (const card of cards) max = Math.max(max, get.value(card, player) - 3);
+	for (const card of cards) max = Math.max(max, get.value(card, player));
 	return max;
 };
 
-// 额外出牌阶段的收益估计（纯函数）：手里还有多少张打得出去的牌
+// 额外出牌阶段的收益估计（纯函数）：手里可用牌的真实使用价值总和
 const threedXunluPhaseValue = (player) => {
 	if (!player || typeof player.getCards !== "function") return 0;
-	let num = 0;
+	let sum = 0;
 	for (const card of player.getCards("hs")) {
-		if (player.hasUseTarget(card, null, false)) num++;
+		if (player.hasUseTarget(card, null, false)) {
+			sum += Math.max(0.4, (player.getUseValue(card) || 0) * 0.65);
+		}
 	}
-	return num > 0 ? Math.min(3, num * 0.6) : 0;
+	return sum > 0 ? Math.min(8, sum) : 0.2;
 };
 
 // 展示一张武将牌：暗将 → 明置（原生 jdtaishi offline.js:18905）；非暗将 → 录像/回放留痕
@@ -23644,16 +25153,27 @@ lib.threedLianerAiValue = function (player, event) {
 	const limit = lib.threedLianerValue(event);
 	if (typeof limit != "number") return false;
 	const cards = lib.threedLianerCards(event);
-	const gain = cards.reduce((sum, one) => sum + Math.max(0, get.value(one, player) - 2), 0);
-	let blocked = 0;
+	if (!cards.length) return false;
+	const gain = cards.reduce((sum, one) => sum + Math.max(0.5, get.value(one, player)), 0);
+	const oldLimit = player.storage?.threed_lianer_limit;
+	if (typeof oldLimit === "number" && limit >= oldLimit) return true;
+	const isMyTurn = _status.currentPhase === player;
+	let lockLoss = 0;
 	for (const hand of player.getCards("hs")) {
 		if (cards.includes(hand)) continue;
 		const num = get.number(hand, player);
-		if (typeof num == "number" && num > limit) blocked++;
+		if (typeof num !== "number" || num <= limit) continue;
+		if (isMyTurn) {
+			if (player.hasUseTarget(hand, null, false)) {
+				lockLoss += Math.min(6, Math.max(1, player.getUseValue(hand) || get.useful(hand))) * 0.6;
+			}
+		} else {
+			if (["shan", "tao", "wuxie", "jiu"].includes(get.name(hand, player))) {
+				lockLoss += get.useful(hand) * 0.4;
+			}
+		}
 	}
-	// 只剩这些牌时自锁风险最大
-	const lastOne = player.countCards("hs") <= cards.length ? 1.5 : 0;
-	return gain + 1 - blocked * 0.4 - lastOne > 0;
+	return gain > lockLoss;
 };
 
 // ===== 暗织（3D10J002 薛灵芸）：弃牌堆"最近进入的牌"口径 =====
@@ -23965,24 +25485,68 @@ lib.threedFenjiListText = threedFenjiListText;
 // 把数值改成 num 的「相对收益」（纯函数，AI 侧用）
 //   draw   ：基准 2 张，多摸 1 张 ≈ +2；
 //   discard：基准 = 原本要弃的张数（player.needsToDiscard()），多弃 1 张 ≈ -2。
-function threedFenjiPhaseGain(player, phase, num) {
-	if (phase == "draw") return (num - 2) * 2;
+function threedFenjiPhaseGain(player, phase, num, baseDrawNum = 2) {
+	if (phase == "draw") return (num - baseDrawNum) * 2;
 	return (player.needsToDiscard() - num) * 2;
 }
 lib.threedFenjiPhaseGain = threedFenjiPhaseGain;
 
+// 某张普通锦囊「预期目标数」（AI 估分用：notarget / selectTarget === -1 按合法使用目标数估算，避免与结算 targets.length 冲突）
+function threedFenjiExpectedTargets(player, name) {
+	const info = lib.card[name];
+	if (!info) return 0;
+	if (info.notarget || info.selectTarget === -1) {
+		const vcard = new lib.element.VCard({ name, isCard: true });
+		return game.countPlayer((cur) => player.canUse(vcard, cur) && !(typeof info.ignoreTarget === "function" && info.ignoreTarget(vcard, player, cur)));
+	}
+	return threedFenjiTargetCount(name);
+}
+
+// 某张普通锦囊预期结算收益评分（统一供 cost 与 pick 使用）
+function threedFenjiScore(player, name, phase, baseDrawNum = 2) {
+	const info = lib.card[name];
+	const vcard = new lib.element.VCard({ name, isCard: true });
+	let value = 0;
+	try {
+		value = player.getUseValue(vcard) || 0;
+	} catch (e) {
+		value = 0;
+	}
+	let num;
+	if (phase == "draw") {
+		const dmgTag = get.tag(vcard, "damage") || threedFenjiDamage(name);
+		if (dmgTag > 0) {
+			if (info?.notarget || info?.selectTarget === -1) {
+				const targets = game.filterPlayer((cur) => player.canUse(vcard, cur));
+				let exp = 0;
+				for (const cur of targets) {
+					if (cur.hasSkillTag("notrick", null, { player, card: vcard })) continue;
+					const hitRate = 1 - Math.min(0.7, cur.countCards("hs") * 0.16);
+					exp += hitRate * dmgTag;
+				}
+				num = exp;
+			} else if (name === "juedou") {
+				num = player.countCards("h", "sha") > 0 ? 0.75 * dmgTag : 0.25 * dmgTag;
+			} else if (name === "huogong") {
+				num = player.countCards("h") >= 2 ? 0.6 * dmgTag : 0;
+			} else {
+				num = 0.7 * dmgTag;
+			}
+		} else {
+			num = threedFenjiDamage(name);
+		}
+		return value + threedFenjiPhaseGain(player, phase, num, baseDrawNum);
+	}
+	const expTargets = threedFenjiExpectedTargets(player, name);
+	const actualDiscards = Math.min(expTargets, player.countDiscardableCards(player, "h"));
+	return value + threedFenjiPhaseGain(player, "discard", actualDiscards, baseDrawNum);
+}
+
 // AI：要不要发动（cost 里 chooseBool 的 choice）。收益 = 这张锦囊的使用价值 + 改写阶段的收益。
-function threedFenjiAiWant(player, list, phase) {
+function threedFenjiAiWant(player, list, phase, baseDrawNum = 2) {
 	let best = -Infinity;
 	for (const name of list) {
-		let value = 0;
-		try {
-			value = player.getUseValue(new lib.element.VCard({ name, isCard: true })) || 0;
-		} catch (e) {
-			value = 0;
-		}
-		const num = phase == "draw" ? threedFenjiDamage(name) : threedFenjiTargetCount(name);
-		const score = value + threedFenjiPhaseGain(player, phase, num);
+		const score = threedFenjiScore(player, name, phase, baseDrawNum);
 		if (score > best) best = score;
 	}
 	return best > 0;
@@ -23990,23 +25554,22 @@ function threedFenjiAiWant(player, list, phase) {
 lib.threedFenjiAiWant = threedFenjiAiWant;
 
 // 选牌名：只有一个候选直接取，不打扰玩家
-async function threedFenjiPick(player, list) {
+async function threedFenjiPick(player, list, phase = "draw", baseDrawNum = 2) {
 	const names = (list || []).filter((name) => typeof name == "string" && name);
 	if (!names.length) return null;
 	if (names.length == 1) return names[0];
 	const result = await player
 		.chooseButton(["奋计：选择视为使用的普通锦囊牌", [names.map((name) => ["trick", "", name]), "vcard"]], true)
+		.set("phase", phase)
+		.set("baseDrawNum", baseDrawNum)
 		.set("ai", (button) => {
 			const me = get.player();
+			const evt = get.event();
+			const ph = evt.phase || "draw";
+			const baseNum = evt.baseDrawNum ?? 2;
 			const link = button.link;
 			const name = Array.isArray(link) ? link[2] : link;
-			let value = 0;
-			try {
-				value = me.getUseValue(new lib.element.VCard({ name, isCard: true })) || 0;
-			} catch (e) {
-				value = 0;
-			}
-			return value + threedFenjiDamage(name);
+			return threedFenjiScore(me, name, ph, baseNum);
 		})
 		.forResult();
 	const link = result?.links?.[0];

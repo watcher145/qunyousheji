@@ -319,8 +319,8 @@ clanlunyi: {
 		if (cards.length === 1) {
 			card = cards[0];
 		} else {
-			// ai=-1 会让 AI 永远取消（ai.basic.chooseButton 对 ≤0 分不确认），改为 bury 最不值钱的牌
-			const result = await player.chooseButton(["选择一张牌置于牌堆底", cards]).set("ai", button => -get.value(button.link)).forResult();
+			// 锁定技必须置于牌堆底，传 forced=true 防 AI 因负分取消，同时按价值最低排序
+			const result = await player.chooseButton(["选择一张牌置于牌堆底", cards], true).set("ai", button => -get.value(button.link)).forResult();
 			if (!result.bool || !result.links || !result.links.length) return;
 			card = result.links[0];
 		}

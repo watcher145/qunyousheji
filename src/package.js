@@ -333,7 +333,7 @@ const xiaobaiSort = {
 	//     + 改名「秦广王」+ 换立绘），死后〖司酆〗靠 forceDie 继续发动；羊献容走本体隐匿机制（hasHiddenSkill）。
 	//     将来若恢复双面武将，**背面 id 必须也写进这里**：xiaobaiIdSet 只认这些 id，
 	//     漏掉背面 → 背面会残留在主包（verify-xiaobai-pack 会报「残留小白杯角色」）。
-	xiaobai_sixteen: ["xiaobai_lite", "xiaobai_suojing", "xiaobai_liukun", "xiaobai_liusong", "xiaobai_jishao", "xiaobai_zuosi", "xiaobai_simayou", "xiaobai_simajun", "xiaobai_wangjunx", "xiaobai_heqiao", "xiaobai_xunkai", "xiaobai_luoshang", "xiaobai_yangxianrong"],
+	xiaobai_sixteen: ["xiaobai_lite", "xiaobai_suojing", "xiaobai_liukun", "xiaobai_liusong", "xiaobai_jishao", "xiaobai_zuosi", "xiaobai_simayou", "xiaobai_simajun", "xiaobai_wangjunx", "xiaobai_heqiao", "xiaobai_xunkai", "xiaobai_luoshang", "xiaobai_yangxianrong", "xiaobai_yangxiu", "xiaobai_zhanggui"],
 	xiaobai_sgs48: ["xiaobai_zhugerong", "xiaobai_zhaoyu", "xiaobai_zhangyu", "xiaobai_xiyingxi", "xiaobai_cuifu", "xiaobai_hushi", "xiaobai_jiyan"],
 };
 

@@ -15059,12 +15059,32 @@ qunyou_zhenxiang: {
 				}
 			},
 		},
+		getLostConnected(event, current) {
+			if (!event || !current?.isIn?.()) return [];
+			const hasTag = (evt, card) =>
+				!!evt?.gaintag_map?.[card.cardid]?.includes("visible_sxrm_connect_tag") ||
+				!!get.is.connectedCard(card);
+			if (event.name == "lose") {
+				if (event.player != current || !Array.isArray(event.hs)) return [];
+				return event.hs.filter((card) => hasTag(event, card));
+			}
+			const cards = [];
+			const loseEvts = current.getHistory?.("lose", (evt) => evt.getParent() == event) || [];
+			for (const evt of loseEvts) {
+				for (const card of evt.hs || []) {
+					if (hasTag(evt, card) && !cards.includes(card)) {
+						cards.push(card);
+					}
+				}
+			}
+			return cards;
+		},
 		trigger: {
 			// 植党①：使用牌时（原生"当你使用牌时"惯例：宗族流/垂灵/恋对均用 useCard）
 			player: "useCard",
-			// 植党③：一名角色失去连接牌（所有失去路径最终都产生唯一的 lose 事件，直读 event.hs，
-			// 不听 discardAfter/loseAsyncAfter 以免同一次失去被重复计次）
-			global: "loseAfter",
+			// 植党③：一名角色失去连接牌（覆盖 useCard/discard 的 loseAfter 与 gain/loseAsync 等父级移动事件，
+			// 且通过 evt.gaintag_map 读取失去前的连接标签，避免 _connect(firstDo) 清掉标志后漏判）
+			global: ["loseAfter", "loseAsyncAfter", "equipAfter", "addJudgeAfter", "addToExpansionAfter", "gainAfter"],
 		},
 		filter(event, player) {
 			if (!player.isIn()) return false;
@@ -15075,16 +15095,11 @@ qunyou_zhenxiang: {
 					return current.isIn() && current.countCards("h", (card) => !get.is.connectedCard(card)) > 0;
 				});
 			}
-			if (event.name == "lose") {
-				return (
-					get.itemtype(event.player) == "player" &&
-					Array.isArray(event.hs) &&
-					event.hs.some((card) => get.is.connectedCard(card)) &&
-					event.player.isIn() &&
-					event.player.countCards("h") == 0
-				);
-			}
-			return false;
+			return game.hasPlayer((current) => {
+				const lost = lib.skill.qunyou_zhidang.getLostConnected(event, current);
+				if (!lost.length) return false;
+				return current == player || current.countCards("h") == 0;
+			});
 		},
 		async content(event, trigger, player) {
 			if (event.triggername == "useCard") {
@@ -15113,15 +15128,30 @@ qunyou_zhenxiang: {
 				for (const [current, cards] of connects) {
 					await current.connectCards(cards);
 				}
-			} else if (event.triggername == "loseAfter") {
-				// 植党③：失去连接牌的角色没有手牌 → 重置伐竖 + 1点火焰伤害
-				const loser = trigger.player;
-				if (!loser?.isIn() || loser.countCards("h") > 0) return;
-				if (player.hasSkill("qunyou_fashu")) {
-					delete player.getStat("skill").qunyou_fashu;
-					game.log(player, "重置了技能", "#g【" + get.translation("qunyou_fashu") + "】");
+			} else {
+				// 植党③：两个"若"均按失去连接牌当时的状态独立判断
+				for (const loser of game.filterPlayer().sortBySeat(player)) {
+					const lost = lib.skill.qunyou_zhidang.getLostConnected(trigger, loser);
+					if (!lost.length) continue;
+					const hadNoHand = loser.countCards("h") == 0;
+					if (loser == player) {
+						await player.draw(lost.length);
+					}
+					if (hadNoHand) {
+						if (player.hasSkill("qunyou_fashu")) {
+							if (typeof player.refreshSkill == "function") {
+								player.refreshSkill("qunyou_fashu");
+							} else {
+								delete player.getStat("skill").qunyou_fashu;
+								delete player.getStat("triggerSkill").qunyou_fashu;
+							}
+							game.log(player, "重置了技能", "#g【" + get.translation("qunyou_fashu") + "】");
+						}
+						if (loser.isIn()) {
+							await loser.damage(player, 1, "fire");
+						}
+					}
 				}
-				await loser.damage(player, 1, "fire");
 			}
 		},
 	},
@@ -17528,7 +17558,7 @@ async content(event, trigger, player) {
 	// === 观变 ===
 	// 每轮结束时，你与一名其他角色依次执行额外回合（你先，再对方）；
 	// 期间所有角色非锁定技失效、造成的伤害均视为火焰伤害。
-	// 两个额外回合结束后，伤害较少者/未造成伤害者/你分别失去1点体力（可叠加）。
+	// 两个额外回合结束后，造成伤害较少的角色与未造成伤害的角色分别失去1点体力（可叠加）。
 	qunyou_guanbian: {
 		audio: 2,
 		forced: true,
@@ -17580,12 +17610,12 @@ async content(event, trigger, player) {
 				if (!cur.isAlive()) return;
 				await cur.loseHp(1);
 			};
-			// 三个条件按描述顺序分别结算（可叠加）
+			// 「造成伤害较少的角色与未造成伤害的角色分别失去1点体力」——两个条件可叠加；
+			// 不再无条件让你失去体力（用户定稿：去掉「与你」）。
 			if (a < b) await lose(player);
 			else if (b < a) await lose(target);
 			if (a == 0) await lose(player);
 			if (b == 0) await lose(target);
-			await lose(player);
 		},
 		subSkill: {
 			// 观变期间的伤害转化：临时注册为全局技能
