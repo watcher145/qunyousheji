@@ -1,9 +1,9 @@
 {
-	"lastEditTime": "2026/12/13 22:58:56",
+	"lastEditTime": "2026/12/18 22:57:35",
 	"files": [
 		{
 			"path": "README.md",
-			"size": 20530
+			"size": 20764
 		},
 		{
 			"path": "audio/die/README.txt",
@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "extension.js",
-			"size": 2740
+			"size": 3158
 		},
 		{
 			"path": "image/card/README.txt",
@@ -619,11 +619,11 @@
 		},
 		{
 			"path": "src/character/data.js",
-			"size": 69693
+			"size": 69984
 		},
 		{
 			"path": "src/character/intro.js",
-			"size": 36142
+			"size": 36708
 		},
 		{
 			"path": "src/character/patchAssets.js",
@@ -635,15 +635,15 @@
 		},
 		{
 			"path": "src/character/title.js",
-			"size": 16060
+			"size": 16134
 		},
 		{
 			"path": "src/character/translate.js",
-			"size": 30919
+			"size": 31063
 		},
 		{
 			"path": "src/package.js",
-			"size": 25875
+			"size": 25914
 		},
 		{
 			"path": "src/precontent.js",
@@ -651,7 +651,7 @@
 		},
 		{
 			"path": "src/skill/chashui.js",
-			"size": 609457
+			"size": 611638
 		},
 		{
 			"path": "src/skill/chashuiSp.js",
@@ -659,7 +659,7 @@
 		},
 		{
 			"path": "src/skill/clan.js",
-			"size": 21144
+			"size": 21141
 		},
 		{
 			"path": "src/skill/helpers.js",
@@ -679,15 +679,15 @@
 		},
 		{
 			"path": "src/skill/qunsai.js",
-			"size": 289942
+			"size": 291160
 		},
 		{
 			"path": "src/skill/sanshe.js",
-			"size": 732569
+			"size": 733921
 		},
 		{
 			"path": "src/skill/threed.js",
-			"size": 1144668
+			"size": 1209653
 		},
 		{
 			"path": "src/skill/visiblePile.js",
@@ -695,7 +695,7 @@
 		},
 		{
 			"path": "src/skill/xiaobai.js",
-			"size": 883541
+			"size": 913460
 		},
 		{
 			"path": "src/skill/xingyu.js",
@@ -715,7 +715,7 @@
 		},
 		{
 			"path": "src/translate/dynamicTranslate.js",
-			"size": 47429
+			"size": 47888
 		},
 		{
 			"path": "src/translate/maokuo.js",
@@ -731,7 +731,7 @@
 		},
 		{
 			"path": "src/translate/qunyou.js",
-			"size": 56263
+			"size": 56293
 		},
 		{
 			"path": "src/translate/shanhe.js",
@@ -747,11 +747,11 @@
 		},
 		{
 			"path": "src/translate/wending.js",
-			"size": 2683
+			"size": 2717
 		},
 		{
 			"path": "src/translate/xiaobai.js",
-			"size": 57458
+			"size": 58732
 		},
 		{
 			"path": "src/translate/xingyu.js",
@@ -779,7 +779,7 @@
 		},
 		{
 			"path": "src/update.js",
-			"size": 15810
+			"size": 40856
 		},
 		{
 			"path": "tools/gen-manifest.mjs",
