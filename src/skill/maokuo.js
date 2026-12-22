@@ -1,5 +1,6 @@
 import { lib, game, get, ui, _status } from "noname";
 import { qunyou_clearVisiblePile, qunyou_getVisiblePileTop, qunyou_hasVisiblePile, qunyou_markPileVisible, qunyou_pruneVisiblePile, qunyou_visiblePileSet } from "./visiblePile.js";
+import { chooseCunsiMove, clearCardCunsiUi, syncCardCunsiUi } from "./cunsiUi.js";
 import { qunyou_turnDiscards } from "./helpers.js";
 
 // ==================== 一蛋展示（猫咪大院包）：11 名武将 ====================
@@ -3343,142 +3344,210 @@ maokuo_niaoniao_flag: {
 	},
 },
 // === 梦启（赵直）——仅身份模式生效 ===
-// 每轮结束时声明一种未声明过且有对应存活角色的身份，该身份玩家共同选目标并结算效果。
+// 每回合结束时选择一名未以此法选择过的角色并令其执行一项身份效果；不符时描述中大于1的数字-1。
 maokuo_mengqi: {
 	audio: 2,
 	mark: true,
 	marktext: "梦",
+	idText: { zhong: "忠臣", fan: "反贼", nei: "内奸" },
+	getNum(player) {
+		const penalty = player?.storage?.maokuo_mengqi_penalty || 0;
+		return Math.max(1, 3 - penalty);
+	},
 	intro: {
 		name: "梦启",
 		content(storage, player) {
-			const list = player.storage.maokuo_mengqi_declared || [];
-			if (!list.length) {
-				return "尚未声明过身份";
-			}
-			return "已声明：" + list.map(id => lib.skill.maokuo_mengqi.idText[id] || id).join("、");
+			const chosen = player?.storage?.maokuo_mengqi_chosen || [];
+			const num = lib.skill.maokuo_mengqi.getNum(player);
+			const chosenText = chosen.length
+				? chosen.map(p => get.translation(p)).join("、")
+				: "无";
+			return `当前数值：${num}<br>已选择角色（${chosen.length}）：${chosenText}`;
 		},
 	},
-	idText: { zhong: "忠臣", fan: "反贼", nei: "内奸" },
-	trigger: { global: "roundEnd" },
+	trigger: { global: "phaseEnd" },
 	filter(event, player) {
 		if (_status.mode != "identity" || !player.isIn()) {
 			return false;
 		}
-		return lib.skill.maokuo_mengqi.getCandidates(player).length > 0;
-	},
-	// 可声明：未声明过且场上有对应存活角色（主公身份公开、无对应效果条款，不列入）
-	getCandidates(player) {
-		const declared = player.storage.maokuo_mengqi_declared || [];
-		return ["zhong", "fan", "nei"].filter(id => !declared.includes(id) && game.hasPlayer(cur => cur.isIn() && cur.identity == id));
+		const chosen = player.storage.maokuo_mengqi_chosen || [];
+		return game.hasPlayer(cur => cur.isIn() && !chosen.includes(cur));
 	},
 	async cost(event, trigger, player) {
-		const ids = lib.skill.maokuo_mengqi.getCandidates(player);
-		const controls = ids.map(id => lib.skill.maokuo_mengqi.idText[id]);
-		controls.push("cancel2");
-		const res = await player.chooseControl(controls)
-			.set("prompt", "梦启：是否声明一种身份？（该身份的存活玩家将共同选择一名角色）")
-			.set("ai", () => (ids.includes("zhong") ? "忠臣" : (ids.includes("nei") ? "内奸" : "反贼")))
+		const chosen = player.storage.maokuo_mengqi_chosen || [];
+		const num = lib.skill.maokuo_mengqi.getNum(player);
+		const numText = get.cnNumber(num);
+		const res = await player
+			.chooseTarget(
+				get.prompt("maokuo_mengqi"),
+				(card, me, target) => target.isIn() && !chosen.includes(target)
+			)
+			.set("prompt2", `选择一名未以此法选择过的角色并令其执行一项（当前数值：${numText}）`)
+			.set("ai", target => {
+				if (target.identity == "zhu" || target.identity == "zhong") {
+					return get.attitude(player, target) > 0 ? 5 : 1;
+				}
+				return Math.max(1, get.attitude(player, target) + 2);
+			})
 			.forResult();
-		if (res?.control == "cancel2") {
+		if (!res?.bool || !res.targets?.length) {
 			event.result = { bool: false };
 			return;
 		}
-		event.result = { bool: true, cost_data: { id: ids[controls.indexOf(res.control)] } };
+		event.result = { bool: true, targets: res.targets };
 	},
 	async content(event, trigger, player) {
-		const id = event.cost_data.id;
+		const target = event.targets?.[0];
+		if (!target?.isIn()) {
+			return;
+		}
+		if (!Array.isArray(player.storage.maokuo_mengqi_chosen)) {
+			player.storage.maokuo_mengqi_chosen = [];
+		}
+		if (!player.storage.maokuo_mengqi_chosen.includes(target)) {
+			player.storage.maokuo_mengqi_chosen.push(target);
+		}
+		const num = lib.skill.maokuo_mengqi.getNum(player);
+		const numText = get.cnNumber(num);
+		const ids = ["zhong", "fan", "nei"];
+		const controls = ["忠臣", "反贼", "内奸"];
+		const choiceList = [
+			`忠臣：摸${numText}张牌，并可使用一张牌`,
+			`反贼：弃置一至${numText}名角色区域里共计至多${numText}张牌`,
+			`内奸：令${numText}名角色各受到1点无来源的伤害`,
+		];
+		const pick = await player
+			.chooseControl(controls)
+			.set("choiceList", choiceList)
+			.set("prompt", `梦启：令${get.translation(target)}执行一项`)
+			.set("ai", () => {
+				const att = get.attitude(player, target);
+				if (att > 0) return "忠臣";
+				if (att < 0) return "反贼";
+				return "内奸";
+			})
+			.forResult();
+		const id = ids[controls.indexOf(pick?.control)] || "zhong";
 		const idText = lib.skill.maokuo_mengqi.idText[id];
-		if (!Array.isArray(player.storage.maokuo_mengqi_declared)) {
-			player.storage.maokuo_mengqi_declared = [];
-		}
-		player.storage.maokuo_mengqi_declared.push(id);
-		player.markSkill("maokuo_mengqi");
-		game.log(player, "声明了", idText);
-		// 该身份的全部存活玩家（含赵直自己身份相同时）依次暗选；内奸 0~2 名，其余恰 1 名
-		const collectors = game.filterPlayer(cur => cur.isIn() && cur.identity == id);
-		const doChoose = async () => {
-			const chosen = [];
-			for (const cur of collectors) {
-				if (!cur.isIn()) {
-					continue;
-				}
-				const range = id == "nei" ? [0, 2] : [1, 1];
-				const res = await cur.chooseTarget(range, `梦启：${id == "nei" ? "选择零至两名" : "选择一名"}角色`, (card, me, target) => target.isIn())
-					.set("ai", target => (id == "nei" ? -get.attitude(cur, target) : get.attitude(cur, target)))
-					.set("_maokuo_mengqi_id", id)
+		game.log(player, "对", target, "选择了【梦启】的", `#y${idText}`);
+		if (id == "zhong") {
+			await target.draw(num);
+			if (target.isIn()) {
+				await target.chooseToUse("梦启：是否使用一张牌？");
+			}
+		} else if (id == "fan") {
+			const hasCardTargets = game.filterPlayer(cur => cur.isIn() && cur.countCards("hej") > 0);
+			if (hasCardTargets.length) {
+				const res1 = await target
+					.chooseTarget(
+						[1, Math.min(num, hasCardTargets.length)],
+						`梦启：选择一至${numText}名角色，弃置其区域里共计至多${numText}张牌`,
+						(card, me, t) => t.isIn() && t.countCards("hej") > 0
+					)
+					.set("ai", t => -get.attitude(target, t) + (t.countCards("hej") > 2 ? 1 : 0))
 					.forResult();
-				if (res?.bool && res.targets?.length) {
-					chosen.push(...res.targets);
+				if (res1?.bool && res1.targets?.length) {
+					let remaining = num;
+					for (const area of res1.targets) {
+						if (remaining <= 0) break;
+						if (!area.isIn() || area.countCards("hej") == 0) continue;
+						const maxPick = Math.min(remaining, area.countCards("hej"));
+						const res2 = await target
+							.choosePlayerCard(
+								area,
+								"hej",
+								[1, maxPick],
+								`梦启：弃置${get.translation(area)}区域里的牌（共计至多${numText}张，还可选${remaining}张）`
+							)
+							.set("ai", button => (get.attitude(target, area) > 0 ? -get.value(button.link) : get.value(button.link)))
+							.forResult();
+						if (res2?.cards?.length) {
+							await area.discard(res2.cards, target);
+							remaining -= res2.cards.length;
+						}
+					}
 				}
 			}
-			// 多人各选：去重后逐个结算（同一人被多名身份玩家选中只结算一次）
-			return [...new Set(chosen)];
-		};
-		let chosen = await doChoose();
-		// 揭命：公布前可暗中重选（旧选择作废、不公布）
-		if (player.hasSkill("maokuo_jueming") && chosen.length) {
-			const bool = await player.chooseBool(`揭命：是否暗中发动，令${idText}重新选择被选角色？`)
-				.set("ai", () => false)
-				.forResult();
-			if (bool?.bool) {
-				await player.awakenSkill("maokuo_jueming");
-				chosen = await doChoose();
-			}
-		}
-		if (chosen.length) {
-			game.log(player, "公布被选择的角色：", ...chosen);
-		}
-		for (const t of chosen) {
-			if (!t.isIn()) {
-				continue;
-			}
-			if (id == "zhong") {
-				await t.draw(3);
-				// “可使用一张牌”原生范本：clanyangji（character/clan.js:3142）裸 chooseToUse
-				await t.chooseToUse("梦启：是否使用一张牌？");
-			} else if (id == "fan") {
-				// 其（被选角色）弃置一至三名角色区域里共计至多三张牌（方案默认裁定 A）
-				const res1 = await t.chooseTarget([1, 3], "梦启：选择一至三名角色，你将弃置其区域里共计至多三张牌", (card, me, target) => target.isIn() && target.countCards("hej") > 0)
-					.set("ai", target => -get.attitude(t, target) + (target.countCards("hej") > 2 ? 1 : 0))
+		} else {
+			const alive = game.filterPlayer(cur => cur.isIn());
+			const dmgCount = Math.min(num, alive.length);
+			let dmgTargets = alive;
+			if (alive.length > dmgCount) {
+				const res3 = await target
+					.chooseTarget(
+						dmgCount,
+						true,
+						`梦启：选择${get.cnNumber(dmgCount)}名角色，令其各受到1点无来源的伤害`,
+						(card, me, t) => t.isIn()
+					)
+					.set("ai", t => -get.attitude(target, t))
 					.forResult();
-				if (!res1?.bool || !res1.targets?.length) {
-					continue;
+				dmgTargets = res3?.targets || [];
+			}
+			for (const t of dmgTargets) {
+				if (t.isIn()) {
+					await t.damage("nosource", 1);
 				}
-				let remaining = 3;
-				for (const area of res1.targets) {
-					if (remaining <= 0) {
-						break;
-					}
-					if (!area.isIn() || area.countCards("hej") == 0) {
-						continue;
-					}
-					const res2 = await t.choosePlayerCard(area, "hej", [1, remaining], `梦启：弃置${get.translation(area)}区域里的一张牌（共计至多三张，还可选${remaining}张）`)
-						.set("ai", button => (get.attitude(t, area) > 0 ? -get.value(button.link) : get.value(button.link)))
-						.forResult();
-					if (res2?.cards?.length) {
-						// 弃置别人的牌：由牌主执行、第二参归因（坑-清单「弃置别人的牌」条）
-						await area.discard(res2.cards, t);
-						remaining -= res2.cards.length;
-					}
-				}
+			}
+		}
+		if (player.isIn() && target.identity !== id) {
+			const curNum = lib.skill.maokuo_mengqi.getNum(player);
+			if (curNum > 1) {
+				player.storage.maokuo_mengqi_penalty = (player.storage.maokuo_mengqi_penalty || 0) + 1;
+				game.log(player, "选择的选项与目标身份不符，【梦启】中大于1的数字-1");
 			} else {
-				await t.damage("nosource", 1);
+				game.log(player, "选择的选项与目标身份不符，【梦启】中已无大于1的数字");
 			}
 		}
-		// 重置判定：除主公外的存活角色身份均被声明过 → 清空声明集合并公布“揭命”状态
-		const nonzhu = game.filterPlayer(cur => cur.isIn() && cur.identity != "zhu");
-		const declared = player.storage.maokuo_mengqi_declared;
-		if (nonzhu.length && nonzhu.every(cur => declared.includes(cur.identity))) {
-			player.storage.maokuo_mengqi_declared = [];
-			player.markSkill("maokuo_mengqi");
-			game.log(player, "令除主公外的存活角色均被声明过身份，重置了【梦启】；【揭命】" + (player.hasSkill("maokuo_jueming") ? "未发动" : "已发动"));
-		}
+		player.markSkill("maokuo_mengqi");
+	},
+	onremove(player) {
+		delete player.storage.maokuo_mengqi_chosen;
+		delete player.storage.maokuo_mengqi_penalty;
 	},
 },
-// === 揭命（赵直）——限定技，由【梦启】流程内调用 ===
+// === 揭命（赵直）——限定技，濒死时重置梦启并调整体力上限与体力 ===
 maokuo_jueming: {
 	audio: 2,
 	limited: true,
+	trigger: { player: "dying" },
+	filter(event, player) {
+		return player.isIn();
+	},
+	async cost(event, trigger, player) {
+		const totalChosen = (player.storage.maokuo_mengqi_chosen || []).length;
+		const idKinds = new Set(game.filterPlayer(cur => cur.isIn()).map(cur => cur.identity)).size;
+		event.result = await player
+			.chooseBool(get.prompt("maokuo_jueming"))
+			.set("prompt2", `重置【梦启】，将体力上限调整为${Math.max(1, totalChosen)}，体力调整为${idKinds}`)
+			.set("ai", () => idKinds > 0)
+			.forResult();
+	},
+	async content(event, trigger, player) {
+		player.awakenSkill(event.name);
+		const totalChosen = (player.storage.maokuo_mengqi_chosen || []).length;
+		// 重置梦启：清空已选角色列表与数字减一计数
+		player.storage.maokuo_mengqi_chosen = [];
+		player.storage.maokuo_mengqi_penalty = 0;
+		if (player.hasSkill("maokuo_mengqi")) {
+			player.markSkill("maokuo_mengqi");
+		}
+		const targetMaxHp = Math.max(1, totalChosen);
+		const maxDiff = targetMaxHp - player.maxHp;
+		if (maxDiff > 0) {
+			await player.gainMaxHp(maxDiff);
+		} else if (maxDiff < 0) {
+			await player.loseMaxHp(-maxDiff);
+		}
+		const idKinds = new Set(game.filterPlayer(cur => cur.isIn()).map(cur => cur.identity)).size;
+		const targetHp = Math.min(idKinds, player.maxHp);
+		const hpDiff = targetHp - player.hp;
+		if (hpDiff > 0) {
+			await player.recover(hpDiff);
+		} else if (hpDiff < 0) {
+			await player.loseHp(-hpDiff);
+		}
+	},
 },
 // === 截径（孙桓） ===
 // 出牌阶段开始时令一名有手牌的其他角色交出至少一张手牌给另一名角色，随后获得阶段级两段收益。
@@ -3742,20 +3811,17 @@ maokuo_xiaohuai: {
 		if (event.skill == "maokuo_xiaohuai" || event._skill == "maokuo_xiaohuai") {
 			return true;
 		}
-		return player.countCards("h", card => lib.skill.maokuo_xiaohuai.filterCard(card, player)) > 0;
+		return player.countCards("h", card => !player.canUse(card, player)) > 0;
 	},
-	filterCard(card, player) {
-		// “你不是合法目标的牌”：你不能以自己为合法目标使用它（闪/无懈恒真，桃须满血，装备恒假）
-		return !player.canUse(card, player);
-	},
-	selectCard: 1,
 	chooseButton: {
 		dialog(event, player) {
 			const list = get.inpileVCardList(info => info[0] == "basic" || info[0] == "trick");
 			if (!list.length) {
 				return ui.create.dialog("啸怀：没有可视为使用的基本牌或普通锦囊牌");
 			}
-			return ui.create.dialog("啸怀：视为使用一张基本牌或普通锦囊牌", [list, "vcard"]);
+			const dialog = ui.create.dialog("啸怀：视为使用一张基本牌或普通锦囊牌", [list, "vcard"]);
+			dialog.direct = true;
+			return dialog;
 		},
 		filter(button, player) {
 			// 按钮只按牌名名单+可用性过滤（复核 P1-5：不能复用技能的素材 filterCard——那是“你不是合法目标”
@@ -3977,32 +4043,19 @@ maokuo_dengjie: {
 },
 // === 存思（魏华存）——配对牌数据机 ===
 // 得到手牌（含起始手牌）后，从牌堆顶贴附等量牌背对背配对，逐对选一面朝上作为手牌。
-// up 牌=手牌明面；down 牌=扣置于武将牌上（gaintag maokuo_cunsi，intro 只显示张数——牌面仅魏华存自己在选面时见过）。
+// up 牌=手牌正面（带 gaintag 存思（同色/异色）+ 牌面背面信息条 + 右键看背面全卡）；
+// down 牌=置于武将牌上（x 区，无 mark；其他角色点击魏华存手牌数时通过 cunsiUi 展示背面实体牌）。
 // 配对记录：player.storage.maokuo_cunsi_pairs = [{ cards:[A,B], upIdx:0|1 }]。
 // up 牌离开手牌区 → 自动拆分（拆分机 maokuo_cunsi_split）：down 牌进弃牌堆，up 牌按原流程继续。
 maokuo_cunsi: {
 	audio: 2,
-	mark: true,
-	marktext: "存",
-	intro: {
-		name: "存思",
-		content(storage, player) {
-			const pairs = player.storage.maokuo_cunsi_pairs || [];
-			if (!pairs.length) {
-				return "暂无背对背贴附的牌。";
-			}
-			const lines = pairs.map((p, i) => {
-				const up = p.cards[p.upIdx];
-				const down = p.cards[1 - p.upIdx];
-				if (!up || !down) return null;
-				const same = get.color(up) == get.color(down) ? "同色" : "异色";
-				return `第${i + 1}对：正面【${get.translation(up)}】／背面【${get.translation(down)}】——${same}`;
-			}).filter(Boolean);
-			return `背对背贴附的牌：${pairs.length}对（有牌离开手牌区时拆分，朝下的牌进入弃牌堆）<br>${lines.join("<br>")}`;
-		},
-	},
+	forced: true,
+	locked: false,
 	group: ["maokuo_cunsi_split", "maokuo_cunsi_init"],
-	trigger: { player: "gainAfter" },
+	trigger: {
+		player: "gainAfter",
+		global: "loseAsyncAfter",
+	},
 	filter(event, player) {
 		if (!player.isIn() || lib.skill.maokuo_cunsi.suspended()) {
 			return false;
@@ -4013,71 +4066,116 @@ maokuo_cunsi: {
 	suspended() {
 		return (lib.maokuo_cunsi_suspend || 0) > 0;
 	},
-	// 本次获得且尚未配对、落点为手牌的牌
+	// 本次获得且尚未配对、落点为手牌的牌（兼容 gain 与 loseAsync 两种事件）
 	newHandCards(event, player) {
-		return (event.cards || []).filter(card => get.position(card) == "h" && get.owner(card) == player && !lib.skill.maokuo_cunsi.findPair(player, card));
+		const raw = (typeof event.getg == "function" ? event.getg(player) : null) || (event.player == player ? event.cards : null) || [];
+		return raw.filter(card => get.position(card) == "h" && get.owner(card) == player && !lib.skill.maokuo_cunsi.findPair(player, card));
 	},
 	// 查牌所在配对（按对象同一性）
 	findPair(player, card) {
-		return (player.storage.maokuo_cunsi_pairs || []).find(p => p.cards.includes(card)) || null;
+		return (player.storage?.maokuo_cunsi_pairs || []).find(p => p.cards.includes(card)) || null;
 	},
-	// 配对流程主体（gainAfter 与起始手牌两条入口共用）
+	// 判定某张手牌是否为当前正面朝上的“存思”牌
+	isCunsiCard(player, card) {
+		const pair = lib.skill.maokuo_cunsi.findPair(player, card);
+		return !!pair && pair.cards[pair.upIdx] == card;
+	},
+	// 存思选面 AI：回合内优先放当回合立刻能产生高收益的牌在正面；回合外/弃牌后优先把桃/闪/无懈/酒放正面防身
+	aiChooseFace(player, card) {
+		if (!card) return 0;
+		const inOwnTurn = _status.currentPhase == player;
+		const afterUse = inOwnTurn && (
+			_status.event?.getParent?.("phaseDiscard")?.name == "phaseDiscard" ||
+			_status.event?.getParent?.("phaseJieshu")?.name == "phaseJieshu"
+		);
+		const isOffTurn = !inOwnTurn || afterUse;
+		const baseVal = get.value(card, player);
+		const useVal = !isOffTurn ? player.getUseValue(card) : 0;
+		let score = isOffTurn ? baseVal : Math.max(useVal * 1.15, baseVal * 0.85);
+		if (player.hp <= 1 && (card.name == "tao" || card.name == "jiu")) {
+			score += 12;
+		} else if (isOffTurn && ["tao", "shan", "wuxie", "jiu"].includes(card.name)) {
+			score += 2.5;
+		}
+		if (!isOffTurn && ["wuzhong", "shunshou", "guohe", "lebu", "bingliang", "taoyuan", "wugu"].includes(card.name) && useVal > 0) {
+			score += 1.5;
+		}
+		return score;
+	},
+	// 配对流程主体（gainAfter/loseAsyncAfter 与起始手牌两条入口共用）
 	async pairFlow(player, cards) {
-		if (!cards.length || !ui.cardPile.childNodes.length) {
+		if (!cards.length) {
 			return;
 		}
 		lib.maokuo_cunsi_suspend = (lib.maokuo_cunsi_suspend || 0) + 1;
 		try {
-			const n = Math.min(cards.length, ui.cardPile.childNodes.length);
-			const attach = get.cards(n);
-			// 逐对选面：选中的朝上成为手牌，另一张扣置武将牌上（背对背）
+			const attach = get.cards(cards.length);
+			const n = Math.min(cards.length, attach.length);
+			if (!n) {
+				return;
+			}
+			const rawPairs = [];
 			for (let i = 0; i < n; i++) {
-				const host = cards[i];
-				const mate = attach[i];
-				if (!host || !mate) {
-					break;
-				}
-				const res = await player.chooseButton([`存思：选择一面朝上作为你的手牌（另一张将背对背扣置）`, [[host, mate], "card"]], true)
-					.set("ai", button => get.value(button.link))
-					.forResult();
-				const up = res?.links?.[0] || host;
-				const down = up == host ? mate : host;
-				const pair = { cards: [host, mate], upIdx: host == up ? 0 : 1 };
-				player.storage.maokuo_cunsi_pairs ??= [];
-				player.storage.maokuo_cunsi_pairs.push(pair);
-				// 呈现：正面牌打「存思」tag，标签文本带对面牌名与同色/异色
-				lib.skill.maokuo_cunsi.markPairTags(player, up, down);
-				if (down == mate) {
-					// 朝下的是新贴附牌：置于武将牌上（扣置）
-					await player.addToExpansion(mate, "gain2").set("gaintag", ["maokuo_cunsi"]);
-				} else {
-					// 朝下的是原获得牌：换面——原牌扣置、新贴附牌入手牌
-					await player.addToExpansion(host, "gain2").set("gaintag", ["maokuo_cunsi"]);
-					await player.gain(mate, "gain2");
+				if (cards[i] && attach[i]) {
+					rawPairs.push({ host: cards[i], mate: attach[i] });
 				}
 			}
-			player.markSkill("maokuo_cunsi");
-			game.log(player, "将牌堆顶的", n, "张牌背对背贴附于手牌背面");
+			if (!rawPairs.length) {
+				return;
+			}
+			let chosenUps = [];
+			if (rawPairs.length == 1) {
+				const { host, mate } = rawPairs[0];
+				const sameText = get.color(host, player) == get.color(mate, player) ? "同色" : "异色";
+				const res = await player.chooseButton([`存思：选择一面朝上作为你的手牌（${sameText}，另一张将贴附于背面）`, [[host, mate], "card"]], true)
+					.set("ai", button => lib.skill.maokuo_cunsi.aiChooseFace(player, button.link))
+					.forResult();
+				chosenUps = [res?.links?.[0] || host];
+			} else {
+				// 原版事件框架上下两排对照：点击任意牌即上下交换 + 底部「全部交换」「确定」+ 同步横滑
+				const moveRes = await chooseCunsiMove(player, rawPairs).forResult();
+				const upSet = new Set(moveRes?.moved?.[0] || rawPairs.map(p => p.host));
+				chosenUps = rawPairs.map(({ host, mate }) => (upSet.has(mate) ? mate : host));
+			}
+			player.storage.maokuo_cunsi_pairs ??= [];
+			const toExpand = [];
+			const toGain = [];
+			const uiUpdates = [];
+			for (let i = 0; i < rawPairs.length; i++) {
+				const { host, mate } = rawPairs[i];
+				const up = chosenUps[i] == mate ? mate : host;
+				const down = up == host ? mate : host;
+				player.storage.maokuo_cunsi_pairs.push({ cards: [host, mate], upIdx: host == up ? 0 : 1 });
+				toExpand.push(down);
+				if (up == mate) {
+					toGain.push(mate);
+				}
+				uiUpdates.push({ up, down });
+			}
+			if (toExpand.length) {
+				await player.addToExpansion(toExpand, "gain2").set("gaintag", ["maokuo_cunsi"]);
+			}
+			if (toGain.length) {
+				await player.gain(toGain, "draw");
+			}
+			for (const { up, down } of uiUpdates) {
+				syncCardCunsiUi(player, up, down);
+			}
+			game.log(player, "将牌堆顶的", rawPairs.length, "张牌背对背贴附于手牌背面");
 		} finally {
 			lib.maokuo_cunsi_suspend = (lib.maokuo_cunsi_suspend || 1) - 1;
 		}
-	},
-	// 给一对牌打呈现 tag：正面/背面都只标「存思·<对面牌名>」（同色/异色放在 mark 悬浮里，tag 不宜过长）
-	markPairTags(player, up, down) {
-		if (!up || !down) return;
-		const upTag = `maokuo_cunsi_up_${up.cardid}`;
-		game.addTempTag(upTag, `存思·${get.translation(down)}`);
-		up.addGaintag(upTag);
-		// 背面（武将牌上扣置的牌）同样标注，便于辨认它属于存思
-		const downTag = `maokuo_cunsi_down_${down.cardid}`;
-		game.addTempTag(downTag, `存思·${get.translation(up)}`);
-		down.addGaintag(downTag);
 	},
 	async content(event, trigger, player) {
 		const newCards = lib.skill.maokuo_cunsi.newHandCards(trigger, player);
 		await lib.skill.maokuo_cunsi.pairFlow(player, newCards);
 	},
 	onremove(player) {
+		for (const pair of player.storage?.maokuo_cunsi_pairs || []) {
+			if (!pair?.cards) continue;
+			clearCardCunsiUi(pair.cards[0]);
+			clearCardCunsiUi(pair.cards[1]);
+		}
 		delete player.storage.maokuo_cunsi_pairs;
 	},
 },
@@ -4101,85 +4199,185 @@ maokuo_cunsi_init: {
 	},
 },
 // === 存思 ===
-// 拆分机：up 牌离开手牌区时，其 down 牌置入弃牌堆（自动拆分），并解除配对记录。
+// 拆分机：up 牌离开手牌区时，其 down 牌置入弃牌堆（自动拆分），并解除配对记录与牌面呈现。
+// firstDo: true 保证在同事件其他 loseAfter/loseAsyncAfter 技能（如新版守一第二句）之前完成拆分，
+// 并将本事件中因弃置进入弃牌堆的正面存思配对挂到 trigger._maokuo_cunsi_discarded 上，避免背面牌入弃牌堆误触发。
 maokuo_cunsi_split: {
 	charlotte: true,
 	forced: true,
 	silent: true,
 	popup: false,
+	firstDo: true,
 	trigger: {
 		player: ["loseAfter", "discardAfter"],
 		global: ["equipAfter", "addJudgeAfter", "loseAsyncAfter", "addToExpansionAfter"],
+	},
+	getLostHandSet(event, player) {
+		const lostSet = new Set();
+		const fromGetl = typeof event.getl == "function" ? event.getl(player)?.hs : null;
+		if (Array.isArray(fromGetl)) {
+			fromGetl.forEach(c => lostSet.add(c));
+		}
+		if (event.player == player && Array.isArray(event.hs)) {
+			event.hs.forEach(c => lostSet.add(c));
+		}
+		return lostSet;
+	},
+	getBrokenPairs(event, player) {
+		const pairs = player.storage?.maokuo_cunsi_pairs || [];
+		if (!pairs.length) return [];
+		const lostSet = lib.skill.maokuo_cunsi_split.getLostHandSet(event, player);
+		return pairs.filter(pair => {
+			const up = pair.cards[pair.upIdx];
+			if (!up) return true;
+			return lostSet.has(up) || get.position(up) != "h" || get.owner(up) != player;
+		});
 	},
 	filter(event, player) {
 		if (!player.isIn() || lib.skill.maokuo_cunsi.suspended()) {
 			return false;
 		}
-		// 失去牌监听直读 event.hs（R13：getlx:false 时 getl 为空，lose 事件无条件带 hs/es/js/ss）
-		return (event.hs || []).some(card => {
-			const pair = lib.skill.maokuo_cunsi.findPair(player, card);
-			return pair && pair.cards[pair.upIdx] == card;
-		});
+		return lib.skill.maokuo_cunsi_split.getBrokenPairs(event, player).length > 0;
 	},
 	async content(event, trigger, player) {
-		const lost = (trigger.hs || []).filter(card => {
-			const pair = lib.skill.maokuo_cunsi.findPair(player, card);
-			return pair && pair.cards[pair.upIdx] == card;
-		});
-		for (const card of lost) {
-			const pair = lib.skill.maokuo_cunsi.findPair(player, card);
-			if (!pair) {
-				continue;
-			}
+		const lostSet = lib.skill.maokuo_cunsi_split.getLostHandSet(trigger, player);
+		const broken = lib.skill.maokuo_cunsi_split.getBrokenPairs(trigger, player);
+		const isDiscardMove = trigger.type == "discard" && trigger.getlx !== false;
+		const discardedRecords = [];
+		const toDiscard = [];
+		for (const pair of broken) {
+			const up = pair.cards[pair.upIdx];
 			const down = pair.cards[1 - pair.upIdx];
-			player.storage.maokuo_cunsi_pairs = (player.storage.maokuo_cunsi_pairs || []).filter(p => p != pair);
-			// 拆分后清掉两面的「存思」呈现 tag
-			[card, down].forEach(c2 => {
-				if (!c2) return;
-				(c2.gaintag || []).filter(t => typeof t == "string" && t.startsWith("maokuo_cunsi_")).forEach(t => c2.removeGaintag(t));
-			});
-			if (down && player.getExpansions("maokuo_cunsi").includes(down)) {
-				// 朝下的牌进入弃牌堆（中性移出，不产生“弃置”归属）
-				await player.lose([down], ui.discardPile);
+			// 仅当本次 lose/loseAsync 属于“弃置”且正面 up 牌确实因此进入弃牌堆时，登记供守一第二句读取
+			if (isDiscardMove && up && lostSet.has(up) && get.position(up, true) == "d") {
+				discardedRecords.push({ up, down });
 			}
-			player.markSkill("maokuo_cunsi");
+			player.storage.maokuo_cunsi_pairs = (player.storage.maokuo_cunsi_pairs || []).filter(p => p != pair);
+			clearCardCunsiUi(up);
+			clearCardCunsiUi(down);
+			if (down && player.getExpansions("maokuo_cunsi").includes(down)) {
+				toDiscard.push(down);
+			}
+		}
+		if (discardedRecords.length) {
+			trigger._maokuo_cunsi_discarded ??= new Map();
+			const existing = trigger._maokuo_cunsi_discarded.get(player) || [];
+			existing.push(...discardedRecords);
+			trigger._maokuo_cunsi_discarded.set(player, existing);
+		}
+		if (toDiscard.length) {
+			// 朝下的牌进入弃牌堆（中性移出，非 type="discard"，绝不会误触发守一第二句）
+			await player.lose(toDiscard, ui.discardPile);
 		}
 	},
 },
 // === 化道（魏华存） ===
-// 出牌阶段限一次，翻转至少一对存思配对（交换朝上/朝下两面）。
-// 翻转的对中：两面颜色不同（改变颜色）≥3 → 可令一名角色回复1点体力；两面同色（没有改变颜色）≥3 → 可令一名角色摸两张牌。
+// 出牌阶段限一次，翻转至少一张“存思”牌（交换朝上/朝下两面）。
+// 翻转的牌中：改变颜色（异色对）≥3 → 可令一名角色回复1点体力；未改变颜色（同色对）≥3 → 可令一名角色摸两张牌。
 maokuo_huadao: {
 	audio: 2,
 	enable: "phaseUse",
 	usable: 1,
+	position: "h",
+	discard: false,
+	lose: false,
+	delay: 0,
+	allowChooseAll: true,
 	filter(event, player) {
-		return player.isIn() && (player.storage.maokuo_cunsi_pairs || []).length > 0;
+		return player.isIn() && player.hasCard(card => lib.skill.maokuo_cunsi.isCunsiCard(player, card), "h");
 	},
 	filterCard(card, player) {
-		// 选择翻转哪“一张”手牌=选它所在的配对（手牌明面必为某对 up 牌）
-		const pair = lib.skill.maokuo_cunsi.findPair(player, card);
-		return !!pair && pair.cards[pair.upIdx] == card;
+		return lib.skill.maokuo_cunsi.isCunsiCard(player, card);
 	},
 	selectCard: [1, Infinity],
-	async content(event, trigger, player) {
-		// 主动技（enable）不消费 cost 的 cost_data，选择必须写在 content 里
-		const res = await player.chooseCard("h", [1, (player.storage.maokuo_cunsi_pairs || []).length], get.prompt2("maokuo_huadao"), "allowChooseAll")
-			.set("filterCard", card => lib.skill.maokuo_huadao.filterCard(card, player))
-			.set("ai", card => {
-				const pair = lib.skill.maokuo_cunsi.findPair(player, card);
-				if (!pair) {
-					return 0;
+	// 令目标摸两张牌的收益评分（魏华存自己摸2会再触发存思，质量高于普通摸2）
+	aiDrawTargetScore(player, target) {
+		if (!target?.isIn()) return 0;
+		const eff = get.effect(target, { name: "wuzhong" }, player, player);
+		if (eff <= 0) return eff;
+		return target == player ? eff * 1.25 : eff;
+	},
+	// 全局最优翻牌规划器：同时权衡换面净收益 + 同色≥3摸2大奖 + 异色≥3回血大奖
+	planHuadao(player) {
+		const empty = { cards: [], gain: 0, triggersBonus: false };
+		if (!player?.isIn()) return empty;
+		const pairs = player.storage?.maokuo_cunsi_pairs || [];
+		if (!pairs.length) return empty;
+		const sameList = [];
+		const diffList = [];
+		for (const pair of pairs) {
+			const up = pair.cards[pair.upIdx];
+			const down = pair.cards[1 - pair.upIdx];
+			if (!up || !down || get.position(up) != "h" || get.owner(up) != player) continue;
+			let frontScore = Math.max(player.getUseValue(up) * 1.1, get.value(up, player) * 0.78);
+			let backScore = Math.max(player.getUseValue(down) * 1.1, get.value(down, player) * 0.78);
+			if (player.hp <= 1) {
+				if ((up.name == "tao" || up.name == "jiu") && down.name != "tao" && down.name != "jiu") {
+					frontScore += 6;
+				} else if ((down.name == "tao" || down.name == "jiu") && up.name != "tao" && up.name != "jiu") {
+					backScore += 6;
 				}
-				const down = pair.cards[1 - pair.upIdx];
-				// 换来的暗面价值更高则翻（换取更好的手牌），并统计颜色差
-				return get.value(down) - get.value(card) + (get.color(down) != get.color(card) ? 0.5 : 0);
-			})
-			.forResult();
-		if (!res?.bool || !res.cards?.length) {
+			}
+			const item = { card: up, delta: backScore - frontScore };
+			if (get.color(up) == get.color(down)) {
+				sameList.push(item);
+			} else {
+				diffList.push(item);
+			}
+		}
+		sameList.sort((a, b) => b.delta - a.delta);
+		diffList.sort((a, b) => b.delta - a.delta);
+
+		const pickGroup = (list, bonus) => {
+			const positives = list.filter(x => x.delta > 0.4);
+			let bestCards = positives.map(x => x.card);
+			let bestGain = positives.reduce((s, x) => s + x.delta, 0);
+			let hitBonus = false;
+			if (bonus > 0 && list.length >= 3) {
+				const takeCount = Math.max(3, positives.length);
+				const comboItems = list.slice(0, takeCount);
+				const comboGain = comboItems.reduce((s, x) => s + x.delta, 0) + bonus;
+				if (comboGain > bestGain) {
+					bestCards = comboItems.map(x => x.card);
+					bestGain = comboGain;
+					hitBonus = true;
+				}
+			}
+			return { cards: bestCards, gain: bestGain, hitBonus };
+		};
+
+		let bestDraw = 0;
+		for (const t of game.filterPlayer(p => p.isIn())) {
+			const s = lib.skill.maokuo_huadao.aiDrawTargetScore(player, t);
+			if (s > bestDraw) bestDraw = s;
+		}
+		const drawBonus = bestDraw > 0 ? Math.min(8.5, Math.max(4.5, bestDraw * 1.4)) : 0;
+
+		let bestRecover = 0;
+		for (const t of game.filterPlayer(p => p.isIn() && p.isDamaged())) {
+			const s = get.recoverEffect(t, player, player);
+			if (s > bestRecover) bestRecover = s;
+		}
+		const recoverBonus = bestRecover > 0 ? Math.min(11, bestRecover * 2.1 + 1.5) : 0;
+
+		const samePlan = pickGroup(sameList, drawBonus);
+		const diffPlan = pickGroup(diffList, recoverBonus);
+		return {
+			cards: samePlan.cards.concat(diffPlan.cards),
+			gain: samePlan.gain + diffPlan.gain,
+			triggersBonus: samePlan.hitBonus || diffPlan.hitBonus,
+		};
+	},
+	check(card) {
+		const player = _status.event?.player || get.owner(card);
+		const plan = lib.skill.maokuo_huadao.planHuadao(player);
+		return plan.cards.includes(card) ? 10 : -1;
+	},
+	async content(event, trigger, player) {
+		const cards = (event.cards || []).filter(card => lib.skill.maokuo_cunsi.isCunsiCard(player, card));
+		if (!cards.length) {
 			return;
 		}
-		const cards = res.cards;
 		let changed = 0;
 		let unchanged = 0;
 		lib.maokuo_cunsi_suspend = (lib.maokuo_cunsi_suspend || 0) + 1;
@@ -4190,38 +4388,35 @@ maokuo_huadao: {
 					continue;
 				}
 				const down = pair.cards[1 - pair.upIdx];
-				const colorChanged = get.color(down) != get.color(card);
-				// 交换两面：旧 up 扣置、旧 down 明置入手牌
+				const colorChanged = get.color(down, player) != get.color(card, player);
+				// 交换两面：旧 up 贴附背面、旧 down 翻回手牌
 				pair.upIdx = 1 - pair.upIdx;
-				// 清两面旧 tag，翻转后按新朝面重标（对面牌名/同色异色随之变化）
-				[card, down].forEach(c2 => {
-					(c2.gaintag || []).filter(t => typeof t == "string" && t.startsWith("maokuo_cunsi_")).forEach(t => c2.removeGaintag(t));
-				});
+				clearCardCunsiUi(card);
+				clearCardCunsiUi(down);
 				await player.addToExpansion(card, "gain2").set("gaintag", ["maokuo_cunsi"]);
-				await player.gain(down, "gain2");
-				lib.skill.maokuo_cunsi.markPairTags(player, down, card);
+				await player.gain(down, "draw");
+				syncCardCunsiUi(player, down, card);
 				if (colorChanged) {
 					changed++;
 				} else {
 					unchanged++;
 				}
 			}
-			player.markSkill("maokuo_cunsi");
-			game.log(player, "翻转了", cards.length, "张手牌的存思配对");
+			game.log(player, "翻转了", cards.length, "张“存思”牌（改变颜色", changed, "张，未改变颜色", unchanged, "张）");
 		} finally {
 			lib.maokuo_cunsi_suspend = (lib.maokuo_cunsi_suspend || 1) - 1;
 		}
-		if (changed >= 3) {
+		if (changed >= 3 && game.hasPlayer(t => t.isIn() && t.isDamaged())) {
 			const res1 = await player.chooseTarget(`化道：有${changed}张牌改变了颜色，是否令一名角色回复1点体力？`, (c, me, target) => target.isIn() && target.isDamaged())
-				.set("ai", target => get.attitude(player, target) * (target.hp < target.maxHp / 2 ? 2 : 1))
+				.set("ai", target => get.recoverEffect(target, player, player))
 				.forResult();
 			if (res1?.bool && res1.targets?.length) {
 				await res1.targets[0].recover();
 			}
 		}
-		if (unchanged >= 3) {
+		if (unchanged >= 3 && game.hasPlayer(t => t.isIn())) {
 			const res2 = await player.chooseTarget(`化道：有${unchanged}张牌没有改变颜色，是否令一名角色摸两张牌？`, (c, me, target) => target.isIn())
-				.set("ai", target => get.attitude(player, target) * 2)
+				.set("ai", target => lib.skill.maokuo_huadao.aiDrawTargetScore(player, target))
 				.forResult();
 			if (res2?.bool && res2.targets?.length) {
 				await res2.targets[0].draw(2);
@@ -4229,7 +4424,17 @@ maokuo_huadao: {
 		}
 	},
 	ai: {
-		order: 6,
+		order(item, player) {
+			const plan = lib.skill.maokuo_huadao.planHuadao(player);
+			if (plan.gain <= 0.5) return 0;
+			return plan.triggersBonus ? 8.2 : 4.5;
+		},
+		result: {
+			player(player) {
+				const plan = lib.skill.maokuo_huadao.planHuadao(player);
+				return plan.gain > 0.5 ? plan.gain : 0;
+			},
+		},
 	},
 },
 // === 维谷（郝普）——锁定技 ===
@@ -4632,45 +4837,124 @@ maokuo_caocao: {
 	},
 },
 // === 守一（魏华存） ===
-// 结束阶段或受到1点伤害时，可弃置一张手牌，从弃牌堆获得此次拆分置入的两张牌（再次触发存思）。
+// ① 结束阶段或每受到1点伤害时，你可以弃置一张“存思”牌；
+// ② 当你的“存思”牌因弃置进入弃牌堆时，从弃牌堆获得此次置入的两张牌（由 subSkill.gain 承载，
+//    依赖 maokuo_cunsi_split 的 firstDo 记录，确保仅正面存思牌因弃置入弃牌堆时触发，背面牌入弃牌堆不误触发）。
 maokuo_shouyi: {
 	audio: 2,
+	group: ["maokuo_shouyi_gain"],
 	trigger: { player: ["phaseJieshuBegin", "damage"] },
+	getIndex(event, player, triggername) {
+		return triggername == "damage" ? Math.max(0, event.num || 0) : 1;
+	},
 	filter(event, player, name) {
-		if (!player.isIn() || player.countCards("h") == 0) {
+		if (!player.isIn()) {
 			return false;
 		}
-		if (name == "damage") {
-			return event.num == 1;
+		if (name == "damage" && !(event.num > 0)) {
+			return false;
 		}
-		return true;
+		return player.hasCard(card => lib.skill.maokuo_cunsi.isCunsiCard(player, card), "h");
 	},
 	async cost(event, trigger, player) {
-		const res = await player.chooseBool(get.prompt("maokuo_shouyi"))
-			.set("prompt2", "弃置一张手牌，从弃牌堆获得此次置入的两张牌")
-			.set("ai", () => player.countCards("h") >= 1 && trigger.name != "damage")
+		const isDamage = trigger.name == "damage";
+		const res = await player.chooseCard("h", get.prompt("maokuo_shouyi"), "弃置一张“存思”牌")
+			.set("filterCard", card => lib.skill.maokuo_cunsi.isCunsiCard(player, card))
+			.set("ai", card => {
+				// 弃1存思牌会因守一第二句把正反两张全拿回手牌 + 再贴2张背面 = 净赚+1牌并解绑双面
+				const pair = lib.skill.maokuo_cunsi.findPair(player, card);
+				if (!pair) return 0;
+				const down = pair.cards[1 - pair.upIdx];
+				const upVal = get.value(card, player);
+				const downVal = down ? get.value(down, player) : 0;
+				let score = 3 + downVal * 1.15 + Math.min(upVal, downVal) * 0.6;
+				if (isDamage && player.hp <= 1) {
+					if (down && (down.name == "tao" || down.name == "jiu") && card.name != "tao" && card.name != "jiu") {
+						score += 30;
+					} else if ((card.name == "tao" || card.name == "jiu") && (!down || (down.name != "tao" && down.name != "jiu"))) {
+						score -= 1.5;
+					}
+				}
+				return score;
+			})
 			.forResult();
-		event.result = { bool: !!res?.bool };
+		event.result = {
+			bool: !!res?.bool && !!res.cards?.length,
+			cards: res?.cards || [],
+		};
 	},
 	async content(event, trigger, player) {
-		const res = await player.chooseCard("h", get.prompt2("maokuo_shouyi"), "allowChooseAll")
-			.set("filterCard", card => true)
-			.set("ai", card => 5 - get.value(card))
-			.forResult();
-		if (!res?.bool || !res.cards?.length) {
+		const card = event.cards?.[0];
+		if (!card) {
 			return;
 		}
-		const card = res.cards[0];
-		// 先记下配对（拆分机会在弃置时解除记录并把朝下的牌送进弃牌堆）
-		const pair = lib.skill.maokuo_cunsi.findPair(player, card);
-		const mate = pair ? pair.cards[1 - pair.upIdx] : null;
 		await player.discard([card]);
-		const inDiscard = Array.from(ui.discardPile.childNodes);
-		const cards = [card, mate].filter(c => c && inDiscard.includes(c));
-		if (cards.length) {
-			await player.gain(cards, "gain2");
-			game.log(player, "从弃牌堆获得了", cards.length, "张牌");
-		}
+	},
+	subSkill: {
+		gain: {
+			audio: "maokuo_shouyi",
+			sourceSkill: "maokuo_shouyi",
+			forced: true,
+			locked: false,
+			trigger: {
+				player: "loseAfter",
+				global: "loseAsyncAfter",
+			},
+			filter(event, player) {
+				if (!player.isIn() || event.type != "discard" || event.getlx === false) {
+					return false;
+				}
+				const records = event._maokuo_cunsi_discarded?.get(player);
+				if (!records?.length) {
+					return false;
+				}
+				return records.some(r => (r.up && get.position(r.up, true) == "d") || (r.down && get.position(r.down, true) == "d"));
+			},
+			async content(event, trigger, player) {
+				const records = trigger._maokuo_cunsi_discarded?.get(player) || [];
+				trigger._maokuo_cunsi_discarded?.delete(player);
+				const cards = [];
+				for (const r of records) {
+					if (r.up && get.position(r.up, true) == "d" && !cards.includes(r.up)) {
+						cards.push(r.up);
+					}
+					if (r.down && get.position(r.down, true) == "d" && !cards.includes(r.down)) {
+						cards.push(r.down);
+					}
+				}
+				if (!cards.length) return;
+				let toGain = cards;
+				if (cards.length > 2) {
+					const pick = await player
+						.chooseCardButton(cards, 2, true, "守一：从此次置入弃牌堆的牌中选择获得两张")
+						.set("ai", button => get.value(button.link, player))
+						.forResult();
+					toGain = pick?.links?.length ? pick.links : cards.slice(0, 2);
+				}
+				if (toGain.length) {
+					await player.gain(toGain, "gain2");
+					game.log(player, "从弃牌堆获得了", toGain.length, "张牌");
+				}
+			},
+		},
+	},
+	ai: {
+		maixie: true,
+		maixie_hp: true,
+		effect: {
+			target(card, player, target) {
+				const hasCunsi = target.hasCard(c => lib.skill.maokuo_cunsi.isCunsiCard(target, c), "h");
+				if (!hasCunsi) return;
+				if (get.tag(card, "damage")) {
+					if (player.hasSkillTag("jueqing", false, target)) return [1, -1.5];
+					return [1, 0.8];
+				}
+				// 对手用过河拆桥等弃置其手牌时（无装备/判定区可拆），弃置存思牌反令魏华存+1牌并重贴背面
+				if (card.name == "guohe" && target.countCards("ej") == 0) {
+					return [1, 1.5];
+				}
+			},
+		},
 	},
 },
 // === 穷途（阮籍）——锁定技 ===

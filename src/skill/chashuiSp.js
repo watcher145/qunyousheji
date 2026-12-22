@@ -67,7 +67,7 @@ lib.chashuiTurnDiscardCards = chashuiTurnDiscardCards;
 const zhidaiPlan = defineSkill({
 	id: "chashui_zhidai",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -191,7 +191,7 @@ const zhidaiPlan = defineSkill({
 const yintuPlan = defineSkill({
 	id: "chashui_yintu",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	trigger: { player: "useCardAfter" },
@@ -244,7 +244,7 @@ const yintuPlan = defineSkill({
 const yuewenPlan = defineSkill({
 	id: "chashui_yuewen",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { global: "phaseUseEnd" },
 	filter(event, player) {
 		return player.countCards("h") > 0;
@@ -297,7 +297,7 @@ const yuewenPlan = defineSkill({
 const shiyinPlan = defineSkill({
 	id: "chashui_shiyin",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	trigger: { global: "phaseEnd" },
@@ -357,7 +357,7 @@ const shiyinPlan = defineSkill({
 const dingshiPlan = defineSkill({
 	id: "chashui_dingshi",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	limited: true,
 	skillAnimation: true,
@@ -419,7 +419,7 @@ const dingshiPlan = defineSkill({
 const kouhuoPlan = defineSkill({
 	id: "chashui_kouhuo",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	// 描述里「若你未因此受到伤害，你摸一张牌；若其因此造成伤害，其摸一张牌」没有「可以」，
 	// 是必发效果 ⇒ forced 让引擎直接 result={bool:true}（content.js:3595），不弹「是否发动」。
 	// 原型 `kouhuo.lua` 同样是 `mute = true` + `on_cost = Util.TrueFunc`（无条件发动）。
@@ -510,7 +510,7 @@ const kouhuoPlan = defineSkill({
 const zhaoluanPlan = defineSkill({
 	id: "chashui_zhaoluan",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	forceDie: true,
@@ -675,7 +675,7 @@ lib.chashuiPiaoboEnter = chashuiPiaoboEnter;
 const piaoboPlan = defineSkill({
 	id: "chashui_piaobo",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	trigger: { global: "gameStart" },
@@ -823,7 +823,7 @@ const piaoboPlan = defineSkill({
 const yifengPlan = defineSkill({
 	id: "chashui_yifeng",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 });
 
@@ -840,7 +840,7 @@ const yifengPlan = defineSkill({
 const yanzhongPlan = defineSkill({
 	id: "chashui_yanzhong",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "damageAfter", source: "damageAfter" },
 	filter(event, player) {
 		if (!player.countCards("he")) return false;
@@ -892,7 +892,7 @@ const yanzhongPlan = defineSkill({
 const suofuPlan = defineSkill({
 	id: "chashui_suofu",
 	keepTranslate: true,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:5",
 	trigger: { global: "phaseBegin" },
 	filter(event, player) {
 		return !player.isLinked() || player.group !== "wei";

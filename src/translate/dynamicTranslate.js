@@ -715,15 +715,17 @@ qunyou_qiongji(player) {
 			`此回合结束时，你${blueText("令至多X名已受伤的角色各回复1点体力")}（X为你此回合发动${posuo}的次数）。`
 		);
 	},
-	// 梦启：显示已声明过的身份集合（公开信息，与 mark 悬浮同源）
+	// 梦启：动态同步当前数字（大于1的数字-1，下限为1）与已选角色数（同源：lib.skill.maokuo_mengqi.getNum / storage.maokuo_mengqi_chosen）
 	maokuo_mengqi(player) {
-		const base = lib.translate.maokuo_mengqi_info || "";
-		const list = player?.storage?.maokuo_mengqi_declared || [];
-		if (!list.length) {
+		const num = lib.skill.maokuo_mengqi?.getNum ? lib.skill.maokuo_mengqi.getNum(player) : 3;
+		const n = get.cnNumber(num);
+		const numHtml = num < 3 ? red(n) : n;
+		const base = `每回合结束时，你可以选择未以此法选择过的一名角色并令其执行一项：1.忠臣：摸${numHtml}张牌，并可使用一张牌；2.反贼：弃置一至${numHtml}名角色区域里共计至多${numHtml}张牌；3.内奸：令${numHtml}名角色各受到1点无来源的伤害。若选择的角色和对应身份不符，令技能描述中大于1的数字-1。`;
+		const chosen = player?.storage?.maokuo_mengqi_chosen || [];
+		if (!chosen.length) {
 			return base;
 		}
-		const names = { zhong: "忠臣", fan: "反贼", nei: "内奸" };
-		return `${base}<br>${blue(`已声明：${list.map(id => names[id] || id).join("、")}`)}`;
+		return `${base}<br>${blue(`已选择（${chosen.length}）：${chosen.map(p => get.translation(p)).join("、")}`)}`;
 	},
 	// 阶音：显示本回合已用过的目标值与失效状态（同源：maokuo_jieyin_state / maokuo_jieyin_ban）
 	maokuo_jieyin(player) {
@@ -803,6 +805,20 @@ qunyou_qiongji(player) {
 		const yinText = "②装备区牌数与你相等的角色使用牌后，你可移动其场上一张牌";
 		const tail = "。若本技能触发的角色是你，则你可以改为视为使用【调虎离山】。";
 		return `转换技，${yin ? yang : `<span class='firetext'>${yang}</span>`}；${yin ? `<span class='bluetext'>${yinText}</span>` : yinText}${tail}`;
+	},
+	chashui_fangzi(player, skill) {
+		const yin = Boolean(player?.storage?.[skill]);
+		const yang = "一张牌（阳）";
+		const yinText = "三张牌（阴）";
+		return `转换技，每回合限一次，你可以将${yin ? yang : `<span class='firetext'>${yang}</span>`}/${yin ? `<span class='bluetext'>${yinText}</span>` : yinText}当【酒】或【无中生有】使用，然后你须与一名手牌数与你相同的角色交换手牌。`;
+	},
+	zishu_feigong(player) {
+		const num = player?.storage?.zishu_feigong_num ?? 2;
+		return `当前剩余${get.cnNumber(num)}次，其他角色受到伤害时，你可摸两张牌并选择一项：1.将一张牌置于牌堆的一端；2.失去1点“匪躬”次数与1点体力。此技能减少的次数转移至“${get.poptip("zishu_duxie")}”。`;
+	},
+	zishu_duxie(player) {
+		const num = player?.storage?.zishu_duxie_num ?? 2;
+		return `当前剩余${get.cnNumber(num)}次，你需要使用非锦囊牌时，你可观看牌堆底的四张牌并选择一项：1.翻面并失去所有“睹邪”次数；2.使用其中所需牌。此技能减少的次数转移至“${get.poptip("zishu_feigong")}”。`;
 	},
 };
 

@@ -27,10 +27,12 @@ export const maokuoTranslate = {
 			`觉醒技，回合结束时，若你的体力值为1/没有手牌，你弃置所有手牌/将体力值减至1，获得“${get.poptip("maokuo_canlie")}”，然后再执行一个额外的回合。`,
 	maokuo_cunsi: "存思",
 	maokuo_cunsi_append:
-			`（官方释义：贴附牌离开手牌区后自动拆分为两张，朝下面的牌进入弃牌堆，朝上面的牌进入结算流程；“${get.poptip("maokuo_shouyi")}”弃置的牌拆分后可获得这两张牌并再次触发“存思”。）`,
+			`<span style="font-family: yuanli"><li>官方释义：<br>贴附牌离开手牌区后自动拆分为两张，朝下面的牌进入弃牌堆，朝上面的牌进入结算流程；“${get.poptip("maokuo_shouyi")}”弃置的牌拆分后可获得这两张牌并再次触发“存思”。</span>`,
+	maokuo_cunsi_diff: "存思（异色）",
 	maokuo_cunsi_info:
 			"当你得到手牌或起始手牌后，你将牌堆顶等量的牌以背对背的方式贴附于这些牌的背面，然后你选择一面朝上作为你的手牌。",
 	maokuo_cunsi_init: "存思",
+	maokuo_cunsi_same: "存思（同色）",
 	maokuo_cunsi_split: "存思",
 	maokuo_dengjie: "登阶",
 	maokuo_dengjie_info:
@@ -77,7 +79,7 @@ export const maokuoTranslate = {
 			`你的一个阶段开始时，你可以将手牌摸或弃置至1／2／3／5／6张，每回合每个值限一次；此阶段结束时，若你的手牌数不为该值，你不能发动${get.poptip("maokuo_jieyin")}直到回合结束。`,
 	maokuo_jueming: "揭命",
 	maokuo_jueming_info:
-			`限定技，公布因${get.poptip("maokuo_mengqi")}而被选择的角色前，你可以暗中发动此技能，重新选择角色。`,
+			`限定技，你进入濒死状态时，你可以重置${get.poptip("maokuo_mengqi")}，然后将体力上限调整至成为过${get.poptip("maokuo_mengqi")}的角色总数，将体力调整为场上的身份种类数。`,
 	maokuo_juezhi: "绝志",
 	maokuo_juezhi_info:
 			"锁定技，当你进入濒死状态时，你将体力回复至1点，然后直到你的下回合开始，防止你受到的所有伤害；你的下回合开始前，你将武将牌替换为【怒麒·姜维】。",
@@ -99,7 +101,7 @@ export const maokuoTranslate = {
 	maokuo_luomo_used: "落墨",
 	maokuo_mengqi: "梦启",
 	maokuo_mengqi_info:
-			`每轮结束时，你可以令所有其他玩家闭眼，声明你未声明过且有对应存活角色的一种身份，该身份玩家同时睁眼，共同选择一名（若为内奸，改为零至两名）角色。选择完成后，所有玩家睁眼，你公布被选择的角色，若声明身份为：忠臣：其摸三张牌，并可使用一张牌；反贼：其弃置一至三名角色区域里共计至多三张牌；内奸：这些角色各受到1点无来源的伤害。然后若除主公外的存活角色均被声明过身份，重置此技能并公布${get.poptip("maokuo_jueming")}是否已发动。`,
+			"每回合结束时，你可以选择未以此法选择过的一名角色并令其执行一项：1.忠臣：摸三张牌，并可使用一张牌；2.反贼：弃置一至三名角色区域里共计至多三张牌；3.内奸：令三名角色各受到1点无来源的伤害。若选择的角色和对应身份不符，令技能描述中大于1的数字-1。",
 	maokuo_niaoniao: "袅袅",
 	maokuo_niaoniao_flag: "袅袅",
 	maokuo_niaoniao_info:
@@ -151,8 +153,9 @@ export const maokuoTranslate = {
 	maokuo_shidi_info:
 			"你的手牌上限+X；结束阶段，你至少明置一张手牌，然后摸X张牌（X为你明置手牌的花色数）。若你有明置牌，你于回合外仅可使用明置牌，回合内仅可使用非明置牌。",
 	maokuo_shouyi: "守一",
+	maokuo_shouyi_gain: "守一",
 	maokuo_shouyi_info:
-			`结束阶段或当你受到1点伤害时，你可以弃置一张“${get.poptip("maokuo_cunsi")}”牌，从弃牌堆获得此次置入的两张牌。`,
+			`结束阶段或当你受到1点伤害时，你可以弃置一张“${get.poptip("maokuo_cunsi")}”牌；当你的“${get.poptip("maokuo_cunsi")}”牌因弃置进入弃牌堆时，从弃牌堆获得此次置入的两张牌。`,
 	maokuo_shuirong: "衰荣",
 	maokuo_shuirong_down: "衰荣",
 	maokuo_shuirong_info:

@@ -3,6 +3,7 @@ import dynamicTranslates from "./translate/dynamicTranslate.js";
 import { getXiaobaiPack, getChashuiPack, getThreedPack, getThreedGuozhanPack } from "./package.js";
 import { qunyou_longwei_tagFilter } from "./skill/sanshe.js";
 import { qunyou_clearVisiblePile, qunyou_getVisiblePileTop, qunyou_hasVisiblePile, qunyou_isPileCardVisible, qunyou_markPileVisible } from "./skill/visiblePile.js";
+import { setupCunsiUi } from "./skill/cunsiUi.js";
 
 /**
  * 扩展加载时执行：可在此注册 lib.namePrefix、合并 lib.dynamicTranslate 等
@@ -16,6 +17,8 @@ export function precontent() {
 		markVisible: qunyou_markPileVisible,
 		clear: qunyou_clearVisiblePile,
 	};
+	// 存思（魏华存）牌面呈现与点击手牌数看背面：尽早挂接 ui.click.count
+	setupCunsiUi();
 	lib.namePrefix.set("群友", {
 		getSpan: () => {
 			const span = document.createElement("span"), style = span.style;
@@ -273,6 +276,25 @@ export function precontent() {
 		name: "奋武技",
 		id: "rule_shiwuSkill",
 		info: "奋武技的使用次数为本轮你造成和受到的伤害值+1，至多为5。",
+	});
+
+	// 蓄势技（rule_xushiSkill）：技能描述内用 ${get.poptip("rule_xushiSkill")} 引用
+	lib.poptip.add({
+		name: "蓄势技",
+		id: "rule_xushiSkill",
+		info: "带有蓄势技标签的技能于一局游戏内发动次数上限为1；当牌堆切洗后，重置所有角色拥有的所有蓄势技的已发动次数。拥有蓄势技的角色对每个蓄势技均拥有单独的可执行动作：出牌阶段，你可以弃置三张牌并重置自己于此回合内未发动过的此蓄势技的已发动次数（已发动次数为0的蓄势技不能被主动重置）。",
+	});
+	lib.poptip.add({
+		name: "蓄势",
+		id: "rule_xushi",
+		info: "选择一个于此回合内未发动过且已发动次数大于0的蓄势技，重置其已发动次数。",
+	});
+
+	// 预演（rule_yuyan）：技能描述内用 ${get.poptip("rule_yuyan")} 引用
+	lib.poptip.add({
+		name: "预演",
+		id: "rule_yuyan",
+		info: "对应独立流程开始时记录所有角色的体力值；此流程结束时，将所有存活角色的体力值调整至各自的记录值。",
 	});
 
 	// ==================== 覆盖（rule_fugai）====================

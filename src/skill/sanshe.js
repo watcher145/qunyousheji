@@ -15089,8 +15089,6 @@ qunyou_zhenxiang: {
 		filter(event, player) {
 			if (!player.isIn()) return false;
 			if (event.name == "useCard") {
-				// "连接你与此牌目标"需要你以外的目标作连接对象：无目标牌（闪/无懈/装备等）与纯自目标牌（桃等）不触发
-				if (!(event.targets || []).some((current) => current != player)) return false;
 				return [player, ...(event.targets || [])].some((current) => {
 					return current.isIn() && current.countCards("h", (card) => !get.is.connectedCard(card)) > 0;
 				});
@@ -15103,9 +15101,9 @@ qunyou_zhenxiang: {
 		},
 		async content(event, trigger, player) {
 			if (event.triggername == "useCard") {
-				// 植党①：连接你与此牌目标各一张未连接的手牌（你替每名角色选，姻谋/宿伍同款）
-				const connects = new Map();
-				for (const current of [player, ...(trigger.targets || [])].sortBySeat().toUniqued()) {
+				// 植党①：连接你与此牌目标各一张未连接的手牌（若目标包含自己，则不合并去重，依次连接两张牌）
+				const targets = [player, ...(trigger.targets || []).toUniqued()].sortBySeat();
+				for (const current of targets) {
 					if (!current.isIn()) continue;
 					const cards = current.getCards("h", (card) => !get.is.connectedCard(card));
 					if (!cards.length) continue;
@@ -15114,6 +15112,7 @@ qunyou_zhenxiang: {
 							? { bool: true, links: cards }
 							: await player
 									.choosePlayerCard(current, "h", true)
+									.set("prompt", `植党：选择连接${current == player ? "自己" : get.translation(current)}的一张未连接手牌`)
 									.set("filterButton", (button) => !get.is.connectedCard(button.link))
 									.set("ai", (button) => {
 										const { player: me, target: owner } = get.event();
@@ -15122,11 +15121,8 @@ qunyou_zhenxiang: {
 									})
 									.forResult();
 					if (result?.bool && result.links?.length) {
-						connects.set(current, result.links);
+						await current.connectCards(result.links);
 					}
-				}
-				for (const [current, cards] of connects) {
-					await current.connectCards(cards);
 				}
 			} else {
 				// 植党③：两个"若"均按失去连接牌当时的状态独立判断

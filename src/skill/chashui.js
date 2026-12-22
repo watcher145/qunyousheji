@@ -34,7 +34,7 @@ import { defineSkill } from "../../../../技能工作流/mold/define.js";
 const chashui_jiyong = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "useCardAfter" },
 	filter(event, player) {
 		const card = event.card;
@@ -90,7 +90,7 @@ const chashui_jiyong = {
 const chashui_chenglie = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "damageEnd", source: "damageEnd" },
 	filter(event, player) {
 		if (event.num <= 0) return false;
@@ -148,7 +148,7 @@ const chashui_chenglie = {
  *   本实现把该标记换成「回合内/外」判断 + storage 标记，见精弩。
  */
 const chashui_qiaozhu = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	usable: 1,
 	// 仿原生「问卦」(wengua:{global:"wengua2"})：他人侧巧筑用 global 注册，
@@ -279,7 +279,7 @@ const chashui_qiaozhu_o = {
 const chashui_jingnu = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: {
 		player: ["gainAfter", "loseAfter"],
 		global: ["loseAsyncAfter", "equipAfter"],
@@ -383,7 +383,7 @@ const chashui_jianjuPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:6",
 	trigger: { player: "phaseJieshuBegin" },
 	// ③ 的两个子技能必须常驻挂载（不能靠 addTempSkill：过期点与触发时机同名会互斥，
 	//    TRIGGER_REFERENCE.md §七.3）；它们各自用 storage / mark 当开关。
@@ -639,7 +639,7 @@ const chashui_jianju_on = {
  *   无距离：出杀前用 `canUse(vcard, aim, false)` 判定；不计数：useCard 后 `next.addCount = false`。
  */
 const chashui_yingfa = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -735,7 +735,7 @@ const chashui_yingfa = {
 const chashui_zhiyue = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "damageEnd" },
 	filter(event, player) {
 		return event.num > 0;
@@ -831,7 +831,7 @@ const chashui_zhiyue = {
 const chashui_nianzhi = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: {
 		player: ["gainAfter", "loseAfter"],
 		global: ["loseAsyncAfter", "equipAfter"],
@@ -930,7 +930,7 @@ const chashui_nianzhi_ban = {
 const chashui_qisang = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	limited: true,
 	skillAnimation: true,
 	animationColor: "metal",
@@ -982,7 +982,7 @@ const chashui_qisang = {
 const chashui_pingyuePlan = defineSkill({
 	id: "chashui_pingyue",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "chooseToUse",
 	hiddenCard(player, name) {
 		// 没有 hiddenCard 的话 hasSha()/hasUsableCard() 完全看不到本技能（player.js:13507-13524）：
@@ -1131,7 +1131,7 @@ const chashui_pingyue_down = {
 const chashui_anjingPlan = defineSkill({
 	id: "chashui_anjing",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	// 每轮开始 +1（至多 +5）
 	trigger: { global: "roundStart" },
 	filter(event, player) {
@@ -1267,7 +1267,7 @@ const chashui_anjing_range = chashui_anjingPlan.skills.chashui_anjing_range;
 const chashui_zhuojun = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	trigger: { player: "useCardAfter" },
 	filter(event, player) {
 		if (!player.isPhaseUsing()) return false;
@@ -1450,7 +1450,7 @@ async function getShortestPath(player, to1, to2) {
 const chashui_huize = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	trigger: { player: "phaseZhunbeiBegin" },
 	filter(event, player) {
 		return player.getExpansions("chashui_huize").length >= 5;
@@ -1577,7 +1577,7 @@ function rewriteExpansion(player, tag, cards) {
  *   ② `global:"roundEnd"`；替换用 chooseButton 选「泽」+ 选其一张牌
  */
 const chashui_chouren = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	filter(event, player) {
 		const pile = player.getExpansions("chashui_huize");
@@ -1689,7 +1689,7 @@ const chashui_chouren = {
 const chashui_xunde = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: {
 		player: ["gainAfter", "loseAfter"],
 		global: ["loseAsyncAfter", "equipAfter"],
@@ -1762,7 +1762,7 @@ const chashui_xunde = {
 const chashui_lizang = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { global: "phaseJieshuBegin" },
 	filter(event, player) {
 		const current = _status.currentPhase;
@@ -1836,7 +1836,7 @@ const chashui_lizang = {
 const chashui_lianfang = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "phaseZhunbeiBegin" },
 	filter(event, player) {
 		return game.hasPlayer((current) => current.isIn() && current.countCards("h") > 0);
@@ -1932,7 +1932,7 @@ const chashui_lianfang = {
  *      因为主技能已有 content（viewAs 兜底），失效判定必须放 subSkill（R2）
  */
 const chashui_ranjiang = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	// 描述是「将装备区一张牌当火【杀】**使用**」——没有「打出」，所以不写 chooseToRespond。
 	// （打出窗 = 南蛮/决斗要【杀】、万箭要【闪】；把使用技塞进去会让它在这些窗口冒按钮。）
 	enable: "chooseToUse",
@@ -2040,7 +2040,7 @@ const chashui_zaobingPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	trigger: { global: "phaseEnd" },
 	filter(event, player) {
 		const current = event.player;
@@ -2132,7 +2132,7 @@ const chashui_zaobing_back = chashui_zaobingPlan.skills.chashui_zaobing_back;
 const chashui_yuanbo = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { global: "useCardToTarget" },
 	filter(event, player) {
 		if (event.player == player) return false;
@@ -2205,7 +2205,7 @@ const chashui_yuanbo = {
  *   ② `precontent` 里比较 storage 并摸牌/回复
  */
 const chashui_pianpian = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	// 描述只说「使用」；原型 enabled_at_response 明确禁打出（响应窗不接）
 	enable: "chooseToUse",
 	hiddenCard(player, name) {
@@ -2323,7 +2323,7 @@ const chashui_pianpian = {
 const chashui_juejuePlan = defineSkill({
 	id: "chashui_juejue",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "phaseJieshuBegin" },
 	forced: true,
 	locked: true,
@@ -2512,7 +2512,7 @@ const chashuiFeijunStageName = (key) => (chashuiFeijunStages.find((info) => info
 const chashui_feijun = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:8",
 	trigger: {
 		player: ["phaseZhunbeiEnd", "phaseJudgeEnd", "phaseDrawEnd", "phaseUseEnd", "phaseDiscardEnd", "phaseJieshuEnd"],
 	},
@@ -2582,7 +2582,7 @@ const chashui_feijun = {
  * 无名杀：判据照 `clanchengqi`（clan.js:4180-4184）的 `filterOk` 写法，但要求**相等**
  */
 const chashui_hongcui = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	// 描述是「当…普通锦囊牌**使用**」——没有「打出」，故只开 chooseToUse。
 	enable: "chooseToUse",
 	hiddenCard(player, name) {
@@ -2676,7 +2676,7 @@ const chashui_hongcui = {
 const chashui_zaidePlan = defineSkill({
 	id: "chashui_zaide",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	enable: "phaseUse",
 	mark: true,
 	marktext: "德",
@@ -2860,7 +2860,7 @@ lib.chashuiZaideGet = chashuiZaideGet;
 const chashui_juzheng = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { global: "useCard" },
 	filter(event, player) {
 		if (event.player == player) return false;
@@ -2992,7 +2992,7 @@ const chashui_juzheng_end = {
  * 体力值恰好等于轮数时两向都不成立，牌保持原样。
  */
 const chashui_sheniang = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	// 纯 mod 技能，没有触发/发动时机 ⇒ 不写 forced（无物可强制），
 	// `locked` 只负责技能栏显示「锁定技」标签（`get.is.locked` 读 info.locked）
 	locked: true,
@@ -3038,7 +3038,7 @@ const chashui_sheniang = {
  * 会逐个目标轮流结算（content.js:9597-9600 的 num++ 与 goto(12)），不需要拆成多次 useCard。
  */
 const chashui_fenpan = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -3138,7 +3138,7 @@ const chashui_dangkouPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	// 「指定首个目标后」= 引擎的 isFirstTarget（第一个被派发 useCardToTargeted 的目标）。
 	// ⚠️ 不能用 `event.target == event.targets[0]`：event.targets 是全部目标，[0] 只是数组首项，
 	//    引擎派发顺序由 getTriggerTarget 按座次排序决定（content.js:9390-9409），不保证是 targets[0]。
@@ -3241,7 +3241,7 @@ lib.chashuiAutoTarget = chashuiAutoTarget;
 const chashui_zhujing = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "phaseZhunbeiBegin" },
 	filter(event, player) {
 		// 需要一张基本牌 + 至少一个可用的非伤害普通锦囊（预检免得白弹选牌框）
@@ -3388,7 +3388,7 @@ const chashui_zhuwoPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	limited: true,
 	skillAnimation: true,
 	animationColor: "metal",
@@ -3528,7 +3528,7 @@ const chashui_zhuwo_record = chashui_zhuwoPlan.skills.chashui_zhuwo_record;
 const chashui_weibing = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "useCardToTargeted" },
 	filter(event, player) {
 		if (!get.tag(event.card, "damage")) return false;
@@ -3627,7 +3627,7 @@ const chashui_weibing = {
 const chashui_hanlvPlan = defineSkill({
 	id: "chashui_hanlv",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	locked: true,
 	forced: true,
 	mark: true,
@@ -3741,7 +3741,7 @@ const chashui_hanlv_mark = chashui_hanlvPlan.skills.chashui_hanlv_mark;
  *   ③ `CardUsing`：本回合首次使用该牌名 → 选「重置佐靖」或「令一名角色摸2」（:48-92）
  */
 const chashui_zuojing = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	limited: true,
 	mark: true,
 	marktext: "佐",
@@ -3913,7 +3913,7 @@ const chashui_zuojing_again = {
 const chashui_fenwu = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { global: "discardAfter" },
 	filter(event, player) {
 		if (player.countSkill("chashui_fenwu") >= 1) return false;
@@ -4004,7 +4004,7 @@ lib.chashuiTengchaoNames = chashuiTengchaoNames;
 const chashui_zhuanfuPlan = defineSkill({
 	id: "chashui_zhuanfu",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	filter(event, player) {
 		// 普通锦囊：get.type 区分 delay（type2 会把延时锦囊也算 trick）
@@ -4100,7 +4100,7 @@ const chashui_zhuanfu_start = chashui_zhuanfuPlan.skills.chashui_zhuanfu_start;
  *   ④ 「每名角色的回合限一次」（:38-43）
  */
 const chashui_tengchao = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	// 描述是「当与任意一张“赋”牌名相同的牌**使用**」——「赋」只收普通锦囊（撰赋），
 	// 既没有「打出」也没有【闪】/【桃】，故只开 chooseToUse。
 	enable: "chooseToUse",
@@ -4377,6 +4377,7 @@ lib.dynamicTranslate.chashui_benhan = function (player) {
  *   照「恢泽」/原生「七星」的做法——自己看得见牌面、其他人只看张数。
  */
 const chashui_liaoge = {
+	audio: "ext:群友设计/audio/skill:4",
 	// ⚠️ gaintag 必须等于技能 id，`intro.content:"expansion"` 才取得到牌（get/index.js:4833-4836）
 	// ⚠️ 不写 `mark: true`：技能挂载时还没有牌，`addToExpansion` 会对 gaintag 自动 markSkill
 	//    （content.js:10723-10725），写了反而先冒出一个空 mark。
@@ -4472,6 +4473,7 @@ const chashui_liaoge = {
  *   `addTempSkill(…, "phaseAfter")` 在回合结束时自动清。
  */
 const chashui_guijian = {
+	audio: "ext:群友设计/audio/skill:4",
 	// 描述是「视为**使用**一张基本牌」——没有「打出」，故只开 chooseToUse。
 	// （【闪】/【桃】在无名杀都属于「使用」窗，所以印闪印桃不受影响。）
 	enable: "chooseToUse",
@@ -4482,15 +4484,6 @@ const chashui_guijian = {
 			if (get.type(name) != "basic") return false;
 			return event.filterCard({ name, isCard: true }, player, event);
 		});
-	},
-	filterCard(card, player) {
-		// 只当「能不能发动」的开关用：底牌张数由 selectCard 锁死，所以这里放行所有手牌
-		if (get.itemtype(card) == "vcard") return true;
-		return get.position(card) == "h" && get.owner(card) == player;
-	},
-	selectCard() {
-		const player = get.player();
-		return Math.max(0, player.countCards("h") - player.maxHp);
 	},
 	hiddenCard(player, name) {
 		return get.type(name) == "basic" && !player.hasSkill("chashui_guijian_used") && player.countCards("h") > 0;
@@ -4504,7 +4497,9 @@ const chashui_guijian = {
 				list.push([get.translation(get.type(name)), "", name]);
 			}
 			if (!list.length) return ui.create.dialog("规鉴：没有可视为使用的基本牌");
-			return ui.create.dialog("规鉴", [list, "vcard"]);
+			const dialog = ui.create.dialog("规鉴", [list, "vcard"]);
+			dialog.direct = true;
+			return dialog;
 		},
 		filter(button, player) {
 			const evt = _status.event.getParent();
@@ -4637,6 +4632,7 @@ lib.chashuiLianheDuelTarget = chashuiLianheDuelTarget;
 // defineSkill 声明：group 只能写 sub 的 key（写错编译报错）；sub 里定义了没人引用则加载期抛错。
 const chashui_lianhePlan = defineSkill({
 	id: "chashui_lianhe",
+	audio: "ext:群友设计/audio/skill:2",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	enable: "phaseUse",
 	position: "h",
@@ -4752,6 +4748,7 @@ const chashui_lianhe_clear = chashui_lianhePlan.skills.chashui_lianhe_clear;
  *   `:11190` 且没有 await，改不了）。source / player 双挂：造成、受到各一条，同一事件只会派发一次。
  */
 const chashui_xifeng = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { source: "damageBegin3", player: "damageBegin3" },
@@ -4810,6 +4807,7 @@ const chashui_xifeng = {
  *   一号位判据用 `getSeatNum() === 1`（原生 `character/huicui.js:11095` 同款）。
  */
 const chashui_chengquan = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { global: "phaseJieshuBegin" },
@@ -4867,6 +4865,7 @@ const chashui_chengquan = {
  *   注意不能用 `game.getGlobalHistory("damage", …)` —— 全局历史没有 damage 这个键（只有玩家自己的 actionHistory 有）。
  */
 const chashui_roujia = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { global: "useCardAfter" },
@@ -4928,6 +4927,7 @@ lib.chashuiSuizuoCount = chashuiSuizuoCount;
 // defineSkill 声明：group 只能写 sub 的 key（写错编译报错）；sub 里定义了没人引用则加载期抛错。
 const chashui_suizuoPlan = defineSkill({
 	id: "chashui_suizuo",
+	audio: "ext:群友设计/audio/skill:3",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 「每轮限X次（X为体力值）」——不挂 mark 玩家完全看不到还剩几次
 	mark: true,
@@ -5021,6 +5021,7 @@ const chashui_suizuo_turn = chashui_suizuoPlan.skills.chashui_suizuo_turn;
  *   `chooseToGive` 的 `[0, Infinity]` 会被 `get.itemtype` 认成 "select"，即「任意张」。
  */
 const chashui_shanmeng = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { global: "useCardToTargeted" },
@@ -5062,6 +5063,7 @@ const chashui_shanmeng = {
  *   启用时存在，所以 filter 里要 `lib.card.kaihua` 守卫。
  */
 const chashui_mengsong = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { player: ["phaseJudgeBefore", "phaseDrawBefore"] },
@@ -5096,6 +5098,7 @@ const chashui_mengsong = {
  *       你可重铸之。若如此做，其观看你的手牌，若其手牌中有与你手牌中牌名相同的牌，其可重铸之。
  */
 const chashui_xiangqian = {
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -5157,6 +5160,7 @@ const chashui_xiangqian = {
  *   "phaseUse" 这类）。判「此阶段」用 `evt.getParent(event.name) === event`。
  */
 const chashui_guye = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { global: "phaseAnyEnd" },
@@ -5210,6 +5214,7 @@ const chashui_guye = {
  *   `character/newjiang.js:7117` 用 `link(false)` + `turnOver(false)`）。
  */
 const chashui_shanji = {
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -5256,6 +5261,7 @@ const chashui_shanji = {
  *     写 `forced: true`，濒死时直接进入 content，不再弹「是否发动德报？」的确认框。
  */
 const chashui_debao = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	// 无「你可以发动」⇒ 强制发动（引擎在 content.js:3595 对 forced 直接置 result={bool:true}，跳过询问与 check）
@@ -5317,6 +5323,7 @@ const chashui_debao = {
  * 「对同一人两次」用 `storage.chashui_chizong_targets` 计。
  */
 const chashui_chizong = {
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	mark: true,
 	marktext: "宗",
@@ -5414,6 +5421,7 @@ const chashui_chizong_clear = {
  *       （X 为需要弃牌的角色数）。
  */
 const chashui_yihuo = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { player: "damageEnd" },
@@ -5497,6 +5505,7 @@ const chashui_yihuo = {
  * 字段名 `additionalEffect` 在无名杀**不存在**。
  */
 const chashui_woluan = {
+	audio: "ext:群友设计/audio/skill:3",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { player: "phaseZhunbeiBegin" },
@@ -5605,6 +5614,7 @@ const chashui_woluan_range = {
  *   `targetEnabled` 查的是目标自己的技能，挂在使用者身上无效。范本 `character/newjiang.js:6363`。
  */
 const chashui_raoguo = {
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	mod: {
@@ -5650,6 +5660,7 @@ const chashui_raoguo = {
  *       你可以重复此流程（X 为你此阶段的摸牌数）。
  */
 const chashui_shiwan = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	trigger: { player: "phaseZhunbeiBegin" },
@@ -5702,6 +5713,7 @@ const chashui_shiwan = {
  *       若当前游戏轮数小于 3/不小于 3，其受到同名牌造成的伤害-1/+1。
  */
 const chashui_xiluan = {
+	audio: "ext:群友设计/audio/skill:2",
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
 	limited: true,
@@ -5793,6 +5805,7 @@ const chashui_xiluan_damage = {
  * 收牌时机：原型是 `fk.TurnStart`（target == player，即**自己**回合开始时取回自己武将牌上的牌）。
  */
 const chashui_tongzhi = {
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -5985,6 +5998,7 @@ lib.chashuiYishuSecondOk = chashuiYishuSecondOk;
 // defineSkill 声明：group 只能写 sub 的 key（写错编译报错）；sub 里定义了没人引用则加载期抛错。
 const chashui_yishuPlan = defineSkill({
 	id: "chashui_yishu",
+	audio: "ext:群友设计/audio/skill:2",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	enable: "chooseToUse",
 	position: "h",
@@ -6106,7 +6120,7 @@ lib.chashuiKuitianCard = chashuiKuitianCard;
 const chashui_kuitianPlan = defineSkill({
 	id: "chashui_kuitian",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	mark: true,
@@ -6200,7 +6214,7 @@ const chashui_kuitian_reset = chashui_kuitianPlan.skills.chashui_kuitian_reset;
 
 // —— 朱建平 · 饰相 ——
 const chashui_shixiang = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	limited: true,
 	skillAnimation: true,
@@ -6273,7 +6287,7 @@ lib.chashuiQiuqiuClear = () => {
 const chashui_qiuqiuPlan = defineSkill({
 	id: "chashui_qiuqiu",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -6404,7 +6418,7 @@ const chashui_qiuqiu_end = chashui_qiuqiuPlan.skills.chashui_qiuqiu_end;
 const chashui_xuanfengPlan = defineSkill({
 	id: "chashui_xuanfeng",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	limited: true,
 	skillAnimation: true,
@@ -6596,7 +6610,7 @@ const chashui_dianjiePlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	trigger: { global: "roundStart" },
 	filter(event, player) {
 		return game.hasPlayer((current) => current != player);
@@ -6750,7 +6764,7 @@ const xiaobaiPlan = defineSkill({
 	keepTranslate: true,
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { global: "damageAfter" },
 	// 「每轮限一次」靠 storage 门 + 轮首清零；清零技必须挂进 group 才会被挂载
 	// （subSkill 不会自动生效，AGENTS.md R3）。
@@ -6812,7 +6826,7 @@ const chashui_xiaobai_reset = xiaobaiPlan.skills.chashui_xiaobai_reset;
 
 // —— 刘琰 · 绮位 ——
 const chashui_qiwei = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -6841,7 +6855,7 @@ const chashui_qiwei = {
 const chashui_wangjian = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "phaseUseEnd" },
 	filter(event, player) {
 		return game.hasPlayer((current) => current != player && current.isIn());
@@ -6901,7 +6915,7 @@ const chashui_sixiangPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	locked: true,
 	forced: true,
 	// gameStart 是全局事件、没有 event.player，写 player: 会永远不触发
@@ -7097,7 +7111,7 @@ const chashui_souliuPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	locked: true,
 	forced: true,
 	trigger: { player: "damageBegin3" },
@@ -7143,112 +7157,304 @@ const chashui_souliu_clear = chashui_souliuPlan.skills.chashui_souliu_clear;
 
 // —— 何定 · 恃宠 ——
 const chashui_shichong_items = [
-	["basic", "将一张手牌当任意基本牌使用"],
-	["slash", "将一名角色的一张手牌当【杀】使用"],
-	["target", "对一名角色使用一张手牌"],
+	["basic", "1.将一张牌当你指定的基本牌使用"],
+	["slash", "2.将其一张手牌当【杀】使用"],
+	["target", "3.对你指定的角色使用一张手牌"],
 ];
 
 const chashui_shichong = {
-	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
-	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	trigger: { global: "phaseEnd" },
 	filter(event, player) {
-		if (event.player.getSeatNum() !== 1) return false;
+		if (!player.isIn() || !event.player || event.player.getSeatNum() !== 1) return false;
 		return game.hasPlayer((current) => current != player && current.countCards("h") > 0);
 	},
 	async cost(event, trigger, player) {
 		const result = await player
 			.chooseTarget(
-				"恃宠：选择一名有手牌的其他角色",
-				true,
+				get.prompt("chashui_shichong"),
+				"选择一名有手牌的其他角色，令其从你选择的两项中选择一项",
 				(card, player2, target) => target != player2 && target.countCards("h") > 0,
 			)
-			.set("ai", (target) => -get.attitude(player, target))
+			.set("ai", (target) => {
+				const att = get.attitude(player, target);
+				if (att < 0) return -att * 2;
+				return target.isDamaged() ? 1.5 : 0;
+			})
 			.forResult();
-		if (!result.bool) return;
+		if (!result?.bool || !result.targets?.length) return;
 		event.result = { bool: true, targets: result.targets };
 	},
 	async content(event, trigger, player) {
-		const to = event.targets[0];
-		player.logSkill("chashui_shichong", to);
+		const to = event.targets?.[0];
+		if (!to?.isIn() || !player.isIn()) return;
 		const chosen = await player
 			.chooseButton(
 				[
-					"恃宠：选择两项（然后由" + get.translation(to) + "从中选择一项执行）",
+					`恃宠：选择两项（然后由${get.translation(to)}从中选择一项执行）`,
 					[chashui_shichong_items.map(([key, label]) => [key, label]), "textbutton"],
 				],
 				true,
 				2,
 			)
-			.set("ai", () => 1)
+			.set("ai", (button) => {
+				const att = get.attitude(player, to);
+				const k = button.link;
+				if (att > 0) {
+					if (k == "basic") return to.isDamaged() ? 6 : 4;
+					if (k == "target") return 5;
+					return 2;
+				}
+				if (k == "slash") return to.countCards("h") > 1 ? 6 : 3;
+				if (k == "target") return 5;
+				return 4;
+			})
 			.forResult();
-		if (!chosen.bool || !chosen.links?.length) return;
+		if (!chosen?.bool || !chosen.links?.length) return;
 		const keys = chosen.links.slice();
+		const pname = get.translation(player);
+		const toLabels = {
+			basic: `1.将一张牌当${pname}指定的基本牌使用`,
+			slash: `2.将${pname}选择的一张你的手牌当【杀】使用`,
+			target: `3.对${pname}指定的角色使用一张手牌`,
+		};
 		const pick = await to
-			.chooseControl(keys.map((key) => chashui_shichong_items.find((item) => item[0] == key)[1]))
+			.chooseControl()
+			.set(
+				"choiceList",
+				keys.map((k) => toLabels[k]),
+			)
+			.set("displayIndex", false)
 			.set("prompt", "恃宠：选择一项执行")
-			.set("ai", () => 0)
+			.set("ai", () => {
+				const att = get.attitude(to, player);
+				const score = (k) => {
+					if (k == "basic") {
+						if (att > 0) return to.isDamaged() ? 6 : 4;
+						return to.hasCard((c) => get.value(c, to) <= 5, "he") ? 3 : 1;
+					}
+					if (k == "slash") {
+						if (att > 0) return 4;
+						return to.hasUseTarget({ name: "sha", isCard: true }, null, false) ? 1 : 5;
+					}
+					return att > 0 ? 5 : 2;
+				};
+				return score(keys[0]) >= score(keys[1]) ? 0 : 1;
+			})
 			.forResult();
 		const key = keys[pick?.index ?? 0];
 		if (!key || !to.isIn()) return;
 		if (key == "basic") {
-			// ①「你指定的基本牌」= 何定指定牌名（原型 askToChoice(player)），目标只选手牌
-			const names = lib.inpile.filter((name) => get.type(name) == "basic" && to.hasUseTarget({ name, isCard: true }, false, false));
-			if (!names.length) return;
-			const name = await player
-				.chooseButton(["恃宠：指定一个基本牌名", [names.map((item) => [item, get.translation(item)]), "textbutton"]], true)
-				.set("ai", () => 1)
-				.forResult();
-			if (!name?.bool || !name.links?.length) return;
-			const basicName = name.links[0];
-			const card = await to
-				.chooseCard("h", true, "恃宠：将一张手牌当【" + get.translation(basicName) + "】使用")
-				.set("ai", (card) => get.value(card))
-				.forResult();
-			if (!card?.bool || !card.cards?.length) return;
-			await to.chooseUseTarget(get.autoViewAs({ name: basicName, isCard: true }, card.cards), card.cards, false, "恃宠");
+			// ①「将一张牌当你指定的基本牌使用」：he 区域、正常距离、不计次数
+			const names = lib.inpile.filter(
+				(name) =>
+					get.type(name) == "basic" &&
+					to.hasCard((card2) => to.hasUseTarget(get.autoViewAs({ name, isCard: true }, [card2]), null, false), "he"),
+			);
+			if (!names.length) {
+				game.log(to, "没有可以使用的基本牌");
+				return;
+			}
+			let basicName = names[0];
+			if (names.length > 1) {
+				const nameRes = await player
+					.chooseButton(["恃宠：指定一个基本牌名", [names, "vcard"]], true)
+					.set("ai", (button) => {
+						const n = button.link[2];
+						const att = get.attitude(player, to);
+						if (att > 0) {
+							if (n == "tao" && to.isDamaged()) return 10;
+							if (n == "sha" && to.hasValueTarget({ name: "sha", isCard: true }, null, false)) return 7;
+							return to.getUseValue({ name: n, isCard: true }, null, false);
+						}
+						if (n == "jiu") return 8;
+						if (n == "sha") {
+							const targets = game.filterPlayer((p) => to.canUse({ name: "sha", isCard: true }, p, null, false));
+							const best = targets.length
+								? Math.max(...targets.map((p) => get.effect(p, { name: "sha", isCard: true }, to, player)))
+								: -99;
+							return best > 0 ? 6 : 1;
+						}
+						if (n == "tao") return 0.1;
+						return 3;
+					})
+					.forResult();
+				if (!nameRes?.bool || !nameRes.links?.length) return;
+				basicName = nameRes.links[0][2];
+			}
+			const baseInfo = get.info({ name: basicName, isCard: true });
+			const rawSelect = baseInfo?.selectTarget != null ? get.select(get.copy(baseInfo.selectTarget)) : [1, 1];
+			const rangeArr = typeof rawSelect == "number" ? [rawSelect, rawSelect] : rawSelect;
+			const validCards = to.getCards("he", (card2) =>
+				to.hasUseTarget(get.autoViewAs({ name: basicName, isCard: true }, [card2]), null, false),
+			);
+			if (!validCards.length) return;
+			if (baseInfo?.notarget || rangeArr[1] <= -1) {
+				// 桃/酒等固定或无目标牌：仅 1 张可用牌时跳过选牌；选牌后直接预填目标使用，避免再弹确认框
+				let chosenCards = validCards;
+				if (validCards.length > 1) {
+					const cardRes = await to
+						.chooseCard("he", true, `恃宠：将一张牌当【${get.translation(basicName)}】使用`)
+						.set("filterCard", (card2) => to.hasUseTarget(get.autoViewAs({ name: basicName, isCard: true }, [card2]), null, false))
+						.set("ai", (card2) => -get.value(card2, to))
+						.forResult();
+					if (!cardRes?.bool || !cardRes.cards?.length) return;
+					chosenCards = cardRes.cards;
+				}
+				const vcard = get.autoViewAs({ name: basicName, isCard: true }, chosenCards);
+				const preset = game.filterPlayer((c) => to.canUse(vcard, c, null, false));
+				if (!preset.length) return;
+				const next = to.useCard(vcard, chosenCards, preset, false);
+				await next;
+			} else {
+				// 杀等需选目标的基本牌：唯一牌直接跳选牌，唯一目标直接跳选目标，否则单窗一步选牌+选目标
+				if (validCards.length == 1) {
+					const vcard = get.autoViewAs({ name: basicName, isCard: true }, validCards);
+					const validTargets = game.filterPlayer((t) => to.canUse(vcard, t, null, false));
+					if (!validTargets.length) return;
+					const modRange = rangeArr.slice();
+					game.checkMod(vcard, to, modRange, "selectTarget", to);
+					if (validTargets.length == 1 && modRange[0] == 1 && modRange[1] == 1) {
+						await to.useCard(vcard, validCards, validTargets, false);
+					} else {
+						await to.chooseUseTarget({
+							card: vcard,
+							cards: validCards,
+							forced: true,
+							addCount: false,
+							prompt: `恃宠：选择将${get.translation(validCards)}当【${get.translation(basicName)}】使用的目标`,
+						});
+					}
+				} else {
+					const picked = await to
+						.chooseCardTarget({
+							prompt: `恃宠：将一张牌当【${get.translation(basicName)}】使用`,
+							position: "he",
+							forced: true,
+							complexTarget: true,
+							filterCard: (card2) => to.hasUseTarget(get.autoViewAs({ name: basicName, isCard: true }, [card2]), null, false),
+							selectTarget: () => {
+								const vcard = get.autoViewAs({ name: basicName, isCard: true }, ui.selected.cards);
+								const range = get.select(get.copy(get.info(vcard)?.selectTarget ?? 1));
+								const arr = typeof range == "number" ? [range, range] : range;
+								game.checkMod(vcard, to, arr, "selectTarget", to);
+								return arr;
+							},
+							filterTarget: (card2, player2, target) => {
+								const cards = ui.selected.cards?.length ? ui.selected.cards : "unsure";
+								return player2.canUse(get.autoViewAs({ name: basicName, isCard: true }, cards), target, null, false);
+							},
+							ai1: (card2) => 10 - get.value(card2, to),
+							ai2: (target) => (target ? get.effect(target, { name: basicName, isCard: true }, to, to) : 0),
+						})
+						.forResult();
+					if (!picked?.bool || !picked.cards?.length || !picked.targets?.length) return;
+					const vcard = get.autoViewAs({ name: basicName, isCard: true }, picked.cards);
+					const next = to.useCard(vcard, picked.cards, picked.targets, false);
+					await next;
+				}
+			}
 		} else if (key == "slash") {
-			// ②「将其一张手牌」= 何定从其手牌里选（原型 askToChooseCard(player, target=to)）
+			// ②「将其一张手牌当【杀】使用」：何定选其一张手牌，目标选择【杀】的目标（正常距离、不计次数）
 			if (!to.countCards("h")) return;
-			const card = await player
-				.choosePlayerCard(to, true, "h", "恃宠：选择其一张手牌当【杀】使用")
-				.set("ai", (button) => get.value(button.link))
-				.forResult();
-			if (!card?.bool || !card.cards?.length) return;
-			await to.chooseUseTarget(get.autoViewAs({ name: "sha", isCard: true }, card.cards), card.cards, false, "恃宠");
+			const validCards = to.getCards("h").filter((card2) =>
+				to.hasUseTarget(get.autoViewAs({ name: "sha", isCard: true }, [card2]), null, false),
+			);
+			if (!validCards.length) {
+				game.log(to, "没有可以使用【杀】的目标");
+				return;
+			}
+			let cards = validCards;
+			if (validCards.length > 1) {
+				const cardRes = await player
+					.choosePlayerCard(to, true, "h", `恃宠：选择${get.translation(to)}的一张手牌当【杀】使用`)
+					.set("filterButton", (button) => to.hasUseTarget(get.autoViewAs({ name: "sha", isCard: true }, [button.link]), null, false))
+					.set("ai", (button) => {
+						const att = get.attitude(player, to);
+						const val = get.value(button.link, to);
+						return att > 0 ? -val : val;
+					})
+					.forResult();
+				if (!cardRes?.bool || !cardRes.links?.length) return;
+				cards = cardRes.links.slice();
+			}
+			const vcard = get.autoViewAs({ name: "sha", isCard: true }, cards);
+			const validTargets = game.filterPlayer((t) => to.canUse(vcard, t, null, false));
+			if (!validTargets.length) return;
+			const shaRange = [1, 1];
+			game.checkMod(vcard, to, shaRange, "selectTarget", to);
+			if (validTargets.length == 1 && shaRange[0] == 1 && shaRange[1] == 1) {
+				await to.useCard(vcard, cards, validTargets, false);
+			} else {
+				await to.chooseUseTarget({
+					card: vcard,
+					cards,
+					forced: true,
+					addCount: false,
+					prompt: `恃宠：选择将${get.translation(cards)}当【杀】使用的目标`,
+				});
+			}
 		} else {
-			// ③「对你指定的角色」= 何定指定目标（原型 askToChoosePlayers(player)），
-			// 目标对其使用一张手牌，无距离次数限制（原型 bypass_distances+bypass_times）
+			// ③「对你指定的角色使用一张手牌」：无距离限制、不计次数
 			const victim = await player
 				.chooseTarget("恃宠：指定一名角色", true, (card, player2, target) => target.isIn())
-				.set("ai", (target) => -get.attitude(player, target))
+				.set("ai", (target) => {
+					const cards = to.getCards("h").filter((c) => to.canUse(c, target, false));
+					if (!cards.length) return -10;
+					return Math.max(...cards.map((c) => get.effect(target, c, to, player)));
+				})
 				.forResult();
 			if (!victim?.bool || !victim.targets?.length) return;
 			const aim = victim.targets[0];
-			// 先筛出「对 aim 真正可用」的手牌。原实现把任意手牌都放出来，选到不能对目标使用的牌
-			// （装备牌、【闪】/【无懈】这类无目标牌、满血时的【桃】等）后 canUse 直接 return，
-			// 表现就是「选了手牌没有后续」。
-			// canUse 第 3 参 false = 无距离限制（对应原型 bypass_distances）；不传 includecard
-			// 即不检查使用次数（对应原型 bypass_times），见 player.js:10458-10485。
 			const usable = to.getCards("h").filter((card2) => to.canUse(card2, aim, false));
 			if (!usable.length) {
-				game.log(to, "没有可以对" + get.translation(aim) + "使用的手牌");
+				game.log(to, `没有可以对${get.translation(aim)}使用的手牌`);
 				return;
 			}
-			const card = await to
-				.chooseCard({
-					prompt: "恃宠：对" + get.translation(aim) + "使用一张手牌",
-					position: "h",
-					filterCard: (card2) => to.canUse(card2, aim, false),
-					forced: true,
-				})
-				.set("ai", (card2) => get.value(card2))
-				.forResult();
-			if (!card?.bool || !card.cards?.length) return;
-			if (!to.canUse(card.cards[0], aim, false)) return;
-			const next = to.useCard(card.cards[0], card.cards, [aim], "chashui_shichong");
-			next.addCount = false;
+			let chosenCard = usable[0];
+			if (usable.length > 1) {
+				const cardRes = await to
+					.chooseCard({
+						prompt: `恃宠：对${get.translation(aim)}使用一张手牌`,
+						position: "h",
+						filterCard: (card2) => to.canUse(card2, aim, false),
+						forced: true,
+					})
+					.set("ai", (card2) => {
+						const eff = get.effect(aim, card2, to, to);
+						return eff * 2 - get.value(card2, to);
+					})
+					.forResult();
+				if (!cardRes?.bool || !cardRes.cards?.length) return;
+				chosenCard = cardRes.cards[0];
+			}
+			if (!to.canUse(chosenCard, aim, false)) return;
+			let addedTargets = null;
+			const cardInfo = get.info(chosenCard);
+			if (cardInfo?.singleCard && cardInfo?.filterAddedTarget) {
+				const addCandidates = game.filterPlayer((target) => cardInfo.filterAddedTarget(chosenCard, to, target, aim));
+				if (!addCandidates.length) return;
+				if (addCandidates.length == 1) {
+					addedTargets = addCandidates;
+				} else {
+					const addRes = await to
+						.chooseTarget(
+							`恃宠：选择${get.translation(chosenCard)}的附加目标`,
+							true,
+							(c, p2, target) => addCandidates.includes(target),
+						)
+						.set("ai", (target) => get.effect(target, { name: "sha", isCard: true }, aim, to))
+						.forResult();
+					if (!addRes?.bool || !addRes.targets?.length) return;
+					addedTargets = addRes.targets;
+				}
+			}
+			const next = to.useCard(chosenCard, [chosenCard], [aim], false);
+			if (addedTargets) {
+				next._targets = [aim, ...addedTargets];
+				next.addedTargets = addedTargets;
+				next.addedTarget = addedTargets[0];
+			}
 			await next;
 		}
 	},
@@ -7260,7 +7466,7 @@ const chashui_shichong = {
 const chashui_fangziPlan = defineSkill({
 	id: "chashui_fangzi",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "chooseToUse",
 	usable: 1,
 	// 转换技的标准 mark 写法：mark + marktext "☯" + intro.content(storage)，不用 markimage
@@ -7276,16 +7482,18 @@ const chashui_fangziPlan = defineSkill({
 				: "阳：将一张牌当【酒】或【无中生有】使用。";
 		},
 	},
-	filterCard(card, player) {
-		return true;
+	// 注意：chooseButton + backup 印牌技顶层绝不能写 filterCard/selectCard/position，
+	// 否则点技能时 event.backup(self) 会先走「选牌」，选完再进 chooseButton「选牌面」，
+	// 最后 backup 又回 chooseToUse「再选牌」（gameEvent.js:812-833 + content.js:4707-4798）。
+	hiddenCard(player, name) {
+		if (name != "jiu" && name != "wuzhong") return false;
+		const num = player.storage.chashui_fangzi ? 3 : 1;
+		if (player.countCards("he") < num) return false;
+		return (player.getStat("skill")?.chashui_fangzi || 0) < 1;
 	},
-	selectCard() {
-		return get.player().storage.chashui_fangzi ? 3 : 1;
-	},
-	position: "hs",
 	filter(event, player) {
 		const num = player.storage.chashui_fangzi ? 3 : 1;
-		if (player.countCards("hs") < num) return false;
+		if (player.countCards("he") < num) return false;
 		return ["jiu", "wuzhong"].some((name) => event.filterCard(get.autoViewAs({ name, isCard: true }, "unsure"), player, event));
 	},
 	chooseButton: {
@@ -7293,25 +7501,47 @@ const chashui_fangziPlan = defineSkill({
 			const list = ["jiu", "wuzhong"].filter((name) =>
 				event.filterCard(get.autoViewAs({ name, isCard: true }, "unsure"), player, event),
 			);
-			return ui.create.dialog("放恣", [[list.map((name) => [name, get.translation(name)]), "textbutton"]]);
+			if (!list.length) return ui.create.dialog("放恣：当前没有可转化的牌面");
+			const dialog = ui.create.dialog("放恣", [list, "vcard"], "hidden");
+			// 仅剩 1 个可选牌面时由引擎自动跳过选牌面窗口（content.js:4729 + 6874）
+			dialog.direct = true;
+			return dialog;
 		},
 		filter(button, player) {
 			const evt = get.event().getParent();
-			return evt.filterCard(get.autoViewAs({ name: button.link, isCard: true }, "unsure"), player, evt);
+			return evt.filterCard(get.autoViewAs({ name: button.link[2], isCard: true }, "unsure"), player, evt);
 		},
 		check(button) {
-			return get.player().getUseValue({ name: button.link });
+			const me = get.player();
+			const name = button.link[2];
+			const num = me.storage.chashui_fangzi ? 3 : 1;
+			if (_status.event.type == "dying" && name == "jiu") return 10;
+			const useVal = me.getUseValue({ name });
+			if (useVal <= 0) return 0;
+			if (num == 1) return useVal;
+			// 阴态需付 3 张牌：仅在牌值可接受或换牌收益足够时发动
+			const sorted = me.getCards("he").slice().sort((a, b) => get.value(a, me) - get.value(b, me));
+			if (sorted.length < 3) return 0;
+			const cost = get.value(sorted[0], me) + get.value(sorted[1], me) + get.value(sorted[2], me);
+			const afterHand = Math.max(0, me.countCards("h") - sorted.slice(0, 3).filter((c) => get.position(c) == "h").length + (name == "wuzhong" ? 2 : 0));
+			const hasEnemySwap = game.hasPlayer((c) => c != me && get.attitude(me, c) < 0 && c.countCards("h") == afterHand);
+			return useVal + (hasEnemySwap ? 6 : 0) - cost * 0.45;
+		},
+		prompt(links) {
+			const num = get.player().storage.chashui_fangzi ? 3 : 1;
+			return `放恣：将${get.cnNumber(num)}张牌当【${get.translation(links[0][2])}】使用`;
 		},
 		backup(links, player) {
 			return {
 				audio: "chashui_fangzi",
 				popname: true,
-				position: "hs",
+				position: "he",
 				filterCard: () => true,
 				selectCard() {
 					return get.player().storage.chashui_fangzi ? 3 : 1;
 				},
-				viewAs: { name: links[0], isCard: true },
+				filterOk: () => true,
+				viewAs: { name: links[0][2], isCard: true },
 				async precontent(event, trigger, player2) {
 					// 只切转换态；使用交还给引擎的 useResult——这里自调 useCard 会和引擎的
 					// useResult（player.js:7357-7370，result.card 还在就再用一次）双重结算
@@ -7320,7 +7550,17 @@ const chashui_fangziPlan = defineSkill({
 			};
 		},
 	},
-	ai: { order: 5, result: { player: 1 } },
+	ai: {
+		order: 5,
+		save: true,
+		skillTagFilter(player, tag, arg) {
+			if (tag != "save") return;
+			if (arg != player) return false;
+			const num = player.storage.chashui_fangzi ? 3 : 1;
+			return player.countCards("he") >= num && (player.getStat("skill")?.chashui_fangzi || 0) < 1;
+		},
+		result: { player: 1 },
+	},
 	group: ["swap"],
 	sub: {
 		swap: {
@@ -7330,21 +7570,27 @@ const chashui_fangziPlan = defineSkill({
 		trigger: { player: "useCardAfter" },
 		filter(event, player) {
 			// useCard 的 skill 是 backup 名（chooseButton 路径），按前缀认（规鉴 debuff 同款）
+			if (!player.isIn()) return false;
 			if (!String(event.skill || "").startsWith("chashui_fangzi")) return false;
 			return game.hasPlayer((current) => current != player && current.countCards("h") == player.countCards("h"));
 		},
 		async content(event, trigger, player) {
-			// 描述是「然后你**须**与一名手牌数与你相同的角色交换手牌」——不是可选，传 forced
-			const result = await player
-				.chooseTarget(
-					"放恣：选择一名手牌数与你相同的角色交换手牌",
-					true,
-					(card, player2, target) => target != player2 && target.countCards("h") == player2.countCards("h"),
-				)
-				.set("ai", (target) => -get.attitude(player, target))
-				.forResult();
-			if (!result.bool || !result.targets?.length) return;
-			const target = result.targets[0];
+			// 描述是「然后你**须**与一名手牌数与你相同的角色交换手牌」——强制且唯一合法目标直接跳过选目标
+			const targets = game.filterPlayer((current) => current != player && current.countCards("h") == player.countCards("h"));
+			if (!targets.length) return;
+			let target = targets[0];
+			if (targets.length > 1) {
+				const result = await player
+					.chooseTarget(
+						"放恣：选择一名手牌数与你相同的角色交换手牌",
+						true,
+						(card, player2, current) => targets.includes(current),
+					)
+					.set("ai", (current) => -get.attitude(player, current))
+					.forResult();
+				if (!result?.bool || !result.targets?.length) return;
+				target = result.targets[0];
+			}
 			player.logSkill("chashui_fangzi", target);
 			await player.swapHandcards(target);
 		},
@@ -7368,7 +7614,7 @@ lib.chashuiFujieSeries = (cards, player = get.player()) => {
 };
 
 const chashui_fujie = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -7449,7 +7695,7 @@ const chashui_fujie = {
 
 // —— 张修 · 蓄众 ——
 const chashui_xuzhong = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	filter(event, player) {
 		// 「本回合此技能失效」由 disableSkill 实现（描述变灰）；载体存在期间不再可用
@@ -7518,7 +7764,7 @@ const chashuiDengjieStep = async (player) => {
 };
 
 const chashui_dengjie = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:6",
 	enable: "phaseUse",
 	usable: 1,
 	filter(event, player) {
@@ -7584,7 +7830,7 @@ const chashui_dengjie = {
 const chashui_tizheng = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { global: "phaseUseBegin" },
 	filter(event, player) {
 		if (event.player == player) return false;
@@ -7734,7 +7980,7 @@ const chashui_lianxiuPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:6",
 	locked: true,
 	forced: true,
 	trigger: {
@@ -7876,7 +8122,7 @@ const chashui_lianxiu_free = {
 const chashui_jiangdao = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	trigger: { player: "phaseBegin" },
 	filter: () => true,
 	async cost(event, trigger, player) {
@@ -7915,7 +8161,7 @@ const chashui_jiangdao = {
 const chashui_zhengyinPlan = defineSkill({
 	id: "chashui_zhengyin",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "chooseToUse",
 	// 转换技的标准 mark 写法：mark + marktext "☯" + intro.content(storage)，不用 markimage
 	// （没有 marktext 时标记会退化成技能名首字「正」，且引擎不会按阴阳旋转，player.js:10362-10393）
@@ -8047,7 +8293,7 @@ lib.chashuiZhengyinRecord = (player, name) => {
 const chashui_chuaicun = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	trigger: { source: "damageAfter" },
@@ -8073,7 +8319,7 @@ lib.chashuiAndongShow = async (player, prompt) => {
 const chashui_andongPlan = defineSkill({
 	id: "chashui_andong",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	enable: "phaseUse",
 	filter(event, player) {
 		// 「令一名有手牌的其他角色」⇒ 没有合法目标时整个技能不可发动
@@ -8111,7 +8357,7 @@ const chashui_andongPlan = defineSkill({
 	group: ["damage"],
 	sub: {
 		damage: {
-		audio: 2,
+		audio: false,
 		charlotte: true,
 		forced: true,
 		silent: true,
@@ -8123,7 +8369,9 @@ const chashui_andongPlan = defineSkill({
 				.set("ai", () => player.countCards("h", { name: "shan" }) > 0 || player.isDamaged())
 				.forResult();
 			if (!go.bool) return;
-			player.logSkill("chashui_andong");
+			player.popup("chashui_andong");
+			game.log(player, "发动了", "【安东】");
+			game.trySkillAudio("chashui_andong", player, true, false, { audio: ["ext:群友设计/audio/skill/chashui_andong3.mp3", "ext:群友设计/audio/skill/chashui_andong4.mp3"] });
 			await lib.chashuiAndongShow(player);
 			const shan = player.getCards("h", { name: "shan" });
 			if (shan.length) await player.recast(shan);
@@ -8152,7 +8400,7 @@ const chashuiYingshiHas = (card) => !!(card.hasGaintag?.("chashui_yingshi") || c
 const chashui_yingshiPlan = defineSkill({
 	id: "chashui_yingshi",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	locked: true,
 	forced: true,
 	mark: true,
@@ -8284,7 +8532,7 @@ lib.chashuiLanxinFlow = async (player) => {
 const chashui_lanxinPlan = defineSkill({
 	id: "chashui_lanxin",
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	filter(event, player) {
 		return player.countCards("h") > player.getHp();
@@ -8338,7 +8586,7 @@ const chashui_lanxin_clear = chashui_lanxinPlan.skills.chashui_lanxin_clear;
 const chashui_kunyi = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "useCard" },
 	filter(event, player) {
 		return (event.targets || []).length > 0;
@@ -8412,7 +8660,7 @@ const chashui_benhanPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:6",
 	trigger: {
 		player: [
 			"phaseZhunbeiAfter",
@@ -8441,7 +8689,8 @@ const chashui_benhanPlan = defineSkill({
 		event.result = { bool: true };
 	},
 	async content(event, trigger, player) {
-		player.logSkill("chashui_benhan");
+		player.popup("chashui_benhan");
+		game.log(player, "发动了", "【奔汉】");
 		player.storage.chashui_benhan_count = (player.storage.chashui_benhan_count || 0) + 1;
 		const index = lib.chashuiBenhanIndex(trigger);
 		if (!index) return;
@@ -8452,6 +8701,8 @@ const chashui_benhanPlan = defineSkill({
 			await player.draw(index - before);
 		}
 		const after = player.countCards("h");
+		const benhanPool = after == before ? [1, 2] : after < before ? [3, 4] : [5, 6];
+		game.trySkillAudio("chashui_benhan", player, true, false, { audio: benhanPool.map((n) => `ext:群友设计/audio/skill/chashui_benhan${n}.mp3`) });
 		if (after == before) {
 			// 未变化：本回合的限制次数 +2
 			player.storage.chashui_benhan_times = (player.storage.chashui_benhan_times || 1) + 2;
@@ -8530,7 +8781,7 @@ lib.chashuiShushenCheck = (player, suits) => (card) => {
 const chashui_shushen = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "gainAfter" },
 	filter(event, player) {
 		return player.storage.chashui_shushen_phase !== game.phaseNumber;
@@ -8597,7 +8848,7 @@ const chashui_shushen_watch = {
 
 // —— 甘夫人 · 修仁 ——
 const chashui_xiuren = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	direct: true,
 	zhuanhuanji: true,
 	// 转换技的标准 mark 写法：mark + marktext "☯" + intro.content(storage)，不用 markimage
@@ -8714,7 +8965,7 @@ lib.translate.chashui_zhenqu_duel = "决斗";
 lib.translate.chashui_zhenqu_duel_info = "出牌阶段，对一名其他角色使用。";
 
 const chashui_zhenqu = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	enable: "phaseUse",
 	usable: 1,
 	filterCard: () => true,
@@ -8735,7 +8986,7 @@ const chashui_zhenqu = {
 const chashui_chuangxun = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	// 原型是 fk.TurnEnd（任意角色的回合结束都触发），不是只在自己的回合结束触发；
 	// 因此用 global 监听，本回合是否受到过伤害由 player.getHistory("damage") 判断。
 	trigger: { global: "phaseEnd" },
@@ -8786,7 +9037,7 @@ const chashui_chuangxun = {
 const yanzhuPlan = defineSkill({
 	id: "chashui_yanzhu",
 	keepTranslate: true, // 译名与说明暂留 translate/chashui.js（迁移期两段式）
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	enable: "phaseUse",
 	usable: 1,
 	filterCard(card, player) {
@@ -8856,7 +9107,10 @@ const yanzhuPlan = defineSkill({
 				.forResult();
 			if (!result.bool) return;
 			const target = result.targets[0];
-			player.logSkill("chashui_yanzhu", target);
+			player.popup("chashui_yanzhu");
+			player.line(target, "green");
+			game.log(player, "对", target, "发动了", "【宴诛】");
+			game.trySkillAudio("chashui_yanzhu", player, true, false, { audio: ["ext:群友设计/audio/skill/chashui_yanzhu3.mp3", "ext:群友设计/audio/skill/chashui_yanzhu4.mp3"] });
 			// 描述「你可以对一名…角色造成1点伤害」⇒ 受伤者是 target。
 			// `X.damage(source, num)` 的 X 才是受伤者（player.js:8620-8649：next.player = this，玩家参数写 next.source）
 			await target.damage(player, 1);
@@ -8899,7 +9153,7 @@ const chashui_xingxuePlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "useCard" },
 	filter(event, player) {
 		if (_status.currentPhase != player) return false;
@@ -8963,7 +9217,7 @@ const chashui_xingxue_clear = chashui_xingxuePlan.skills.chashui_xingxue_clear;
 const chashui_zhaofu = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	zhuSkill: true,
 	limited: true,
 	skillAnimation: true,
@@ -9060,7 +9314,7 @@ const chashui_zhaofu_global = {
 const chashui_tonglun = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { player: "phaseZhunbeiBegin" },
 	async cost(event, trigger, player) {
 		const go = await player.chooseBool("同纶：是否令任意名角色同时选择「摸一张」或「弃置一张牌」？").forResult();
@@ -9135,7 +9389,7 @@ lib.chashuiYinheNumbers = (player) => {
 const chashui_yinhe = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	trigger: { player: "phaseJieshuBegin" },
 	filter(event, player) {
 		return lib.chashuiYinheNumbers(player).length > 0;
@@ -9228,7 +9482,7 @@ const chashuiJiexinName = (event, player) => {
 lib.chashuiJiexinName = chashuiJiexinName;
 
 const chashui_jiexin = {
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	// 描述只有「当【无懈可击】或【闪】**使用**」，没有「打出」⇒ 不开 chooseToRespond 窗
 	// （打出窗是南蛮/决斗打【杀】、万箭打【闪】，本技能不覆盖）
 	enable: ["chooseToUse"],
@@ -9277,7 +9531,7 @@ const chashui_fenyuanPlan = defineSkill({
 	keepTranslate: true, // 译名与说明暂留 translate/*.js（迁移期两段式）
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	// 技能标签：`get.info(skill).hiddenSkill` 为真时技能栏显示「隐匿技」（`noname/get/index.js:774-776`）。
 	// 只影响标签，不影响执行——`hiddenSkills` 的暗置流程只对 `character.hasHiddenSkill` 的角色生效
 	// （`player.js:3425` 在 addSkill 时把该角色的**全部**技能塞进 hiddenSkills），本武将没有这个字段。
@@ -9379,7 +9633,7 @@ const chashui_fenyuan_clear = chashui_fenyuanPlan.skills.chashui_fenyuan_clear;
 const chashui_hongkuang = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	trigger: { player: "phaseDrawAfter" },
 	async content(event, trigger, player) {
 		// 本技在 phaseDrawAfter 触发，trigger 就是摸牌阶段事件本身。
@@ -9429,7 +9683,7 @@ const chashui_hongkuang = {
 const chashui_jianzhi = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:3",
 	locked: true,
 	forced: true,
 	mark: true,
@@ -9561,7 +9815,7 @@ const chashui_jianzhi_same = {
 const chashui_bingxin = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:2",
 	trigger: { source: "damageBegin3", player: "damageBegin3" },
 	filter(event, player) {
 		if (!event.player || !event.player.isAlive()) return false;
@@ -9604,7 +9858,7 @@ const chashui_bingxin = {
 const chashui_deqing = {
 	// 引擎在触发技派发前已自动 logSkill（content.js:3731）；本技 content 里手动记录目标，故关掉自动那一条，避免双日志/计数翻倍
 	popup: false,
-	audio: 2,
+	audio: "ext:群友设计/audio/skill:4",
 	trigger: { player: ["phaseDrawBegin", "phaseDiscardBegin"] },
 	filter(event, player) {
 		// 拼点需要双方都有手牌，否则 chooseToCompare 直接返回 {cancelled:true, bool:false}
@@ -10331,14 +10585,14 @@ const chashui_youse_eff = {
 		const usable = lib.chashuiYouseBasicNames(player);
 		if (!usable.length) return;
 		const res = await player
-			.chooseButton(["忧色：选择一张基本牌", [usable.map((name) => [name, get.translation(name)]), "textbutton"]], true)
+			.chooseButton(["忧色：选择一张基本牌", [usable, "vcard"]], true)
 			.set("ai", (button) => {
-				const vcard = { name: button.link, isCard: true };
+				const vcard = { name: button.link[2], isCard: true };
 				return player.getUseValue(vcard, null, true);
 			})
 			.forResult();
 		if (!res.bool || !res.links?.length) return;
-		const name = res.links[0];
+		const name = res.links[0][2];
 		const vcard = get.autoViewAs({ name: name, isCard: true }, [card]);
 		// 「无次数限制」：addCount=false 不计入使用次数
 		await player.chooseUseTarget(vcard, "忧色：是否将" + get.translation(card) + "当【" + get.translation(name) + "】使用？", true).set("logSkill", "chashui_youse_eff").set("addCount", false);
@@ -11097,14 +11351,14 @@ const chashui_shengmeng = {
 		}
 		if (!names.length) return;
 		const res = await player
-			.chooseButton(["生盟：选择一个牌名", [names.map((name) => [name, get.translation(name)]), "textbutton"]], true)
+			.chooseButton(["生盟：选择一个牌名", [names, "vcard"]], true)
 			.set("ai", (button) => {
-				const vcard = { name: button.link, isCard: true };
+				const vcard = { name: button.link[2], isCard: true };
 				return player.getUseValue(vcard, null, true);
 			})
 			.forResult();
 		if (!res.bool || !res.links?.length) return;
-		const name = res.links[0];
+		const name = res.links[0][2];
 		const vcard = get.autoViewAs({ name: name, isCard: true }, [card]);
 		await player.chooseUseTarget(vcard, "生盟：是否将" + get.translation(card) + "当【" + get.translation(name) + "】使用？", true).set("logSkill", "chashui_shengmeng");
 	},
@@ -12644,11 +12898,6 @@ const chashui_chunzhi = {
 		},
 	},
 	enable: ["chooseToUse"],
-	filterCard(card, player) {
-		return lib.chashuiChunzhiBlocked(card, player); // 素材 = 被封锁的伤害类锦囊（祈征式，强制视为 §3.1）
-	},
-	position: "hs",
-	selectCard: 1,
 	hiddenCard(player, name) {
 		// 转化目标名收窄（印牌 F2）：濒死/响应窗预检只放行候选
 		if (player.storage.chashui_chunzhi_r === game.phaseNumber || player != _status.currentPhase) return false;
@@ -12671,7 +12920,9 @@ const chashui_chunzhi = {
 	},
 		chooseButton: {
 			dialog(event) {
-				return ui.create.dialog("纯质：将伤害类锦囊当以下牌使用", [event.chashui_chunzhi_cand, "vcard"]);
+				const dialog = ui.create.dialog("纯质：将伤害类锦囊当以下牌使用", [event.chashui_chunzhi_cand, "vcard"]);
+				dialog.direct = true;
+				return dialog;
 			},
 			filter(button, player) {
 				// 按当前窗口径判候选可用性：满血时【桃】无合法目标（filterTarget hp<maxHp）被排除，
@@ -12686,6 +12937,7 @@ const chashui_chunzhi = {
 		backup(links) {
 			return {
 				viewAs: { name: links[0][2], isCard: true },
+				position: "hs",
 				filterCard(card, player) {
 					return lib.chashuiChunzhiBlocked(card, player);
 				},

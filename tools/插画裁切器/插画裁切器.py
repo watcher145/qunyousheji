@@ -153,15 +153,62 @@ def detect_faces(img, need=1):
     return _merge_same_face(faces)
 
 
-def pick_faces(img, need):
+# ---------------------------------------------------------------- 武将牌安全插画区自动检测
+def detect_card_safe_box(img, mode="auto"):
+    """检测输入是否为三国杀标准武将牌（宽高比 ~0.71），若是则返回去除左侧名条、
+    顶部勾玉/水印、底部半透明技能底板后的纯插画安全区 (x0, y0, x1, y1)。
+    纯插画图或 mode=='off' 时返回整图 (0, 0, w, h)。"""
+    h, w = img.shape[:2]
+    if mode == "off":
+        return (0, 0, w, h), False
+    ratio = w / float(h)
+    is_card_ratio = 0.65 <= ratio <= 0.77
+    if mode == "auto" and not is_card_ratio:
+        return (0, 0, w, h), False
+
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    # 1. 检测底部半透明技能底板的上边界（扫描 y in [0.50*h, 0.88*h]，找跨整幅的水平亮度/梯度跃变）
+    mid_x0, mid_x1 = int(0.22 * w), int(0.92 * w)
+    row_means = gray[:, mid_x0:mid_x1].mean(axis=1)
+    safe_y1 = int(0.66 * h)
+    # 半透明浅色底板通常亮度明显高于上方插画（或有清晰水平边界）
+    best_y, best_jump = None, 0.0
+    for y in range(int(0.52 * h), int(0.84 * h)):
+        above = row_means[max(0, y - 8):y].mean()
+        below = row_means[y:min(h, y + 12)].mean()
+        jump = below - above
+        if jump > best_jump and below > 110:
+            best_jump = jump
+            best_y = y
+    if best_y is not None and best_jump > 18:
+        safe_y1 = max(int(0.50 * h), best_y - int(0.008 * h))
+    elif mode == "auto":
+        # 若自动模式下未检测到明显技能底板且也没有明显左边框，则视为普通竖版插画
+        left_edge = np.abs(np.diff(gray[int(0.2 * h):int(0.6 * h), int(0.11 * w):int(0.19 * w)].astype(np.float32), axis=1)).mean(axis=0)
+        if left_edge.max() < 12:
+            return (0, 0, w, h), False
+
+    # 2. 左侧名条右边界（SgsShap / 标准卡约在 14.5% 处）
+    safe_x0 = int(0.150 * w)
+    # 3. 顶部安全带：勾玉在左上、水印在右上，中轴留出 6.8% 以上发冠呼吸空间
+    safe_y0 = int(0.068 * h)
+    safe_x1 = int(0.992 * w)
+    if safe_x1 - safe_x0 < 0.4 * w or safe_y1 - safe_y0 < 0.35 * h:
+        return (0, 0, w, h), False
+    return (safe_x0, safe_y0, safe_x1, safe_y1), True
+
+
+def pick_faces(img, need, safe_box=None):
     """need=1 单头；need=2 双头。
-    单头：取最大脸（附尺寸/得分日志）
-    双头：在所有候选里挑「尺寸大 + 彼此分得开」的一对（防同一张脸被当两人）
+    若提供 safe_box=(sx0, sy0, sx1, sy1)，仅在安全插画区内挑主角脸并加中心权重，避免背景群演脸干扰。
     返回 (faces, total, warn)"""
     h, w = img.shape[:2]
-    faces = detect_faces(img, need)
-    # 过滤离谱尺寸（过大=误检，过小=背景）
-    faces = [f for f in faces if 0.02 * w <= f[2] <= 0.60 * w]
+    sx0, sy0, sx1, sy1 = safe_box if safe_box else (0, 0, w, h)
+    sw, sh = max(1, sx1 - sx0), max(1, sy1 - sy0)
+    sub = img[sy0:sy1, sx0:sx1]
+    faces = detect_faces(sub, need)
+    # 过滤离谱尺寸（过大=误检，过小=背景群演）
+    faces = [f for f in faces if 0.03 * sw <= f[2] <= 0.60 * sw]
     total = len(faces)
     # 优先只从"整图扫到"的脸里选；数量不够 need 时才把放大补扫的也算进来
     t1 = [f for f in faces if _tag(f) >= 1.0]
@@ -169,37 +216,33 @@ def pick_faces(img, need):
     cand = []
     for f in use:
         x, y, fw, fh = f[:4]
-        # 把裁切中心从"脸框中心"修正为"头的中心"：鼻子偏向框的哪一侧 = 人物朝哪边，
-        # 后脑/帽子在反方向 → 中心往那边挪。正面脸偏移≈0，侧脸才生效。
         nose_rel = (float(f[8]) - x) / fw if fw > 0 else 0.5
         nose_rel = min(1.0, max(0.0, nose_rel))
-        head_cx = x + fw / 2 + (0.5 - nose_rel) * fw * HEAD_TURN_K
-        cand.append((head_cx, y + fh / 2, fw, float(f[14])))
+        head_cx = sx0 + x + fw / 2 + (0.5 - nose_rel) * fw * HEAD_TURN_K
+        head_cy = sy0 + y + fh / 2
+        # 中心权重：偏离安全区中心越近（尤其是上半身中轴附近），主角概率越高
+        rel_x = abs((head_cx - sx0) / sw - 0.5)
+        center_w = max(0.35, 1.0 - rel_x * 1.1)
+        cand.append((head_cx, head_cy, fw, float(f[14]), center_w))
     warn = ""
     if not cand:
         return [], total, warn
-    # 分数剪枝：丢掉明显比最高分低的检出。
-    # 典型误检（举起的手、拳头、衣饰）置信度通常比真脸低一截，但**框更大**，
-    # 若不剪掉，它们会靠"尺寸大"在配对/选大脸时把真脸挤掉
-    # （实例：扬帆出海那张，手 72×93@0.78 挤掉了真脸 42×61@0.90）。
     top = max(c[3] for c in cand)
     pruned = [c for c in cand if c[3] >= top - SCORE_GAP]
     if len(pruned) >= need:
         cand = pruned
-    # 高分脸优先（≥0.6），没有高分才退而求其次比大小 —— 防止放大重扫的误检被当主脸
     strong = [c for c in cand if c[3] >= 0.6]
     if need == 1:
         pool = strong if strong else cand
-        pool.sort(key=lambda t: -(t[2] * t[2]))
+        # 综合面积与中心权重选主角脸（过滤贴边群演）
+        pool.sort(key=lambda t: -(t[2] * t[2] * t[4] * (t[3] ** 1.5)))
         best = pool[0]
         if best[3] < 0.6:
             warn = "（置信度偏低 %.2f，建议检查）" % best[3]
-        win_w = best[2] / NATIVE_FW  # 实际裁切窗口宽度
+        win_w = best[2] / NATIVE_FW
         if win_w < OUT_SIZE[0]:
             warn += "（窗口仅 %dpx 宽，成片是放大出来的，会偏软）" % round(win_w)
         return [(best[0], best[1], best[2])], total, warn
-    # 双头：从候选里挑最合适的一对。评分同时看「置信度」和「尺寸」——
-    # 置信度权重更高（平方），尺寸只做 0.5 次方，避免大而假的框取胜。
     pool = strong if len(strong) >= 2 else cand
     best_pair, best_score = None, -1
     for i in range(len(pool)):
@@ -208,46 +251,46 @@ def pick_faces(img, need):
             dist = ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
             min_sep = 1.1 * max(a[2], b[2])
             if dist < min_sep:
-                continue  # 太近 → 大概率是同一张脸
+                continue
             sep_score = min(dist / (2.0 * max(a[2], b[2])), 1.0)
             score = (min(a[3], b[3]) ** 2) * (min(a[2], b[2]) ** 0.5) * (0.5 + sep_score)
             if score > best_score:
                 best_score, best_pair = score, (a, b)
     if best_pair is None:
-        # 找不到两张分开的脸 → 只返回最大的一张，调用方按"失败"处理
         best = cand[0]
         return [(best[0], best[1], best[2])], total, "（只找到一张脸，双头将需要两张分开的脸）"
     a, b = best_pair
     if min(a[3], b[3]) < 0.6:
         warn = "（有一张脸置信度偏低，建议检查）"
-    small_half = min(a[2], b[2]) / DUAL_HALF_FW  # 较小的那张脸对应的半幅宽（会被放大到 175）
+    small_half = min(a[2], b[2]) / DUAL_HALF_FW
     if small_half < OUT_SIZE[0] / 2:
         warn += "（较小的一张脸窗口仅 %dpx 宽，会放大到半幅，偏软）" % round(small_half)
     return [(a[0], a[1], a[2]), (b[0], b[1], b[2])], total, warn
 
 
 # ---------------------------------------------------------------- 裁切
-def crop_window(img, cx, cy, fw, face_ratio=NATIVE_FW, face_x=NATIVE_CX, face_y=NATIVE_CY):
-    """按脸定位裁 350x464。人物贴边时收紧窗口（不补边，脸会偏离中心）"""
+def crop_window(img, cx, cy, fw, face_ratio=NATIVE_FW, face_x=NATIVE_CX, face_y=NATIVE_CY, safe_box=None):
+    """按脸定位裁 350x464。若传入 safe_box 则严格约束在纯插画安全区内，不把名条/水印/技能栏裁进画面。"""
     h, w = img.shape[:2]
+    bx0, by0, bx1, by1 = safe_box if safe_box else (0, 0, w, h)
+    bw, bh = float(bx1 - bx0), float(by1 - by0)
     cw = fw / face_ratio
     ch = cw / ASPECT
-    max_ch = h * CH_MAX_RATIO
+    max_ch = bh * CH_MAX_RATIO
     if ch > max_ch:
         ch = max_ch
         cw = ch * ASPECT
-    # 收紧到图内（贴边就贴边，不补边）
-    if ch > h:
-        ch = float(h)
+    # 收紧到安全区内（保持 350:464 比例，不越界、不补边）
+    if ch > bh:
+        ch = bh
         cw = ch * ASPECT
-    if cw > w:
-        cw = float(w)
+    if cw > bw:
+        cw = bw
         ch = cw / ASPECT
-    x0 = max(0.0, min(cx - cw * face_x, w - cw))
-    y0 = max(0.0, min(cy - ch * face_y, h - ch))
-    crop = img[int(y0):int(y0 + ch), int(x0):int(x0 + cw)]
+    x0 = max(float(bx0), min(cx - cw * face_x, float(bx1) - cw))
+    y0 = max(float(by0), min(cy - ch * face_y, float(by1) - ch))
+    crop = img[int(round(y0)):int(round(y0 + ch)), int(round(x0)):int(round(x0 + cw))]
     out = Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)).resize(OUT_SIZE, Image.LANCZOS)
-    # 脸偏离中心时提示（贴边裁的正常代价）
     off_x = abs((cx - x0) / cw - face_x)
     off_y = abs((cy - y0) / ch - face_y)
     note = "（贴边，脸未居中）" if (off_x > 0.06 or off_y > 0.06) else ""
@@ -317,23 +360,29 @@ def save_debug(img, boxes, points, dst):
     Image.fromarray(cv2.cvtColor(annot, cv2.COLOR_BGR2RGB)).save(dst, quality=88)
 
 
-def process_single(path, out_dir, debug=True, log=print):
-    name = os.path.splitext(os.path.basename(path))[0]
+def process_single(path, out_dir, debug=True, log=print, card_safe="auto", out_name=None):
+    name = out_name or os.path.splitext(os.path.basename(path))[0]
     img = load(path)
-    faces, total, warn = pick_faces(img, 1)
+    safe_box, is_card = detect_card_safe_box(img, card_safe)
+    faces, total, warn = pick_faces(img, 1, safe_box=safe_box if is_card else None)
     if not faces:
         log("✗ %s：未检出人脸，跳过（建议手动裁）" % os.path.basename(path))
         return False
     cx, cy, fw = faces[0]
-    out, note, win = crop_window(img, cx, cy, fw)
+    out, note, win = crop_window(img, cx, cy, fw, safe_box=safe_box if is_card else None)
     dst = _out_path(out_dir, name + ".jpg", path)
     out.save(dst, quality=92)
     if debug:
-        save_debug(img, [win], [(cx, cy)], os.path.join(out_dir, "_debug_" + name + ".jpg"))
+        boxes = [win]
+        if is_card:
+            sx0, sy0, sx1, sy1 = safe_box
+            boxes.append((sx0, sy0, sx1 - sx0, sy1 - sy0))
+        save_debug(img, boxes, [(cx, cy)], os.path.join(out_dir, "_debug_" + name + ".jpg"))
     tip = ""
     if os.path.basename(dst) != name + ".jpg":
         tip = "　⚠ 输出与源文件同名，已另存为「%s」，未覆盖原图" % os.path.basename(dst)
-    log("✓ %s → %s（检出%d张脸，用最大者 %s）%s%s" % (os.path.basename(path), os.path.basename(dst), total, warn, note, tip))
+    card_tag = " [武将牌安全区]" if is_card else ""
+    log("✓ %s → %s%s（检出%d张脸，用主角脸 %s）%s%s" % (os.path.basename(path), os.path.basename(dst), card_tag, total, warn, note, tip))
     return True
 
 
@@ -599,7 +648,9 @@ def main():
     ap.add_argument("--mode", choices=["single", "dual", "pair"],
                     help="single=单头将；dual=一张双人图拆两半+拼合体卡；pair=两张单人图拼成一张双将卡；不传则打开图形界面")
     ap.add_argument("--out", default="", help="输出目录（默认 <第一张图目录>/crops）")
-    ap.add_argument("--name", default="", help="pair 模式的输出文件名（不含扩展名，默认 左图名_右图名）")
+    ap.add_argument("--name", default="", help="输出文件名（不含扩展名；single 仅单文件或 pair 仅 2 文件时生效）")
+    ap.add_argument("--card-safe", choices=["auto", "on", "off"], default="auto",
+                    help="武将牌去边框/水印/技能栏安全区（默认 auto 自动识别）")
     ap.add_argument("--debug", action="store_true", help="同时输出标注图 _debug_*.jpg（便于核对识别结果）")
     args = ap.parse_args()
 
@@ -633,8 +684,13 @@ def main():
     ok = 0
     for p in inputs:
         try:
-            if fn(p, out_dir, debug=args.debug):
-                ok += 1
+            if args.mode == "single":
+                nm = args.name if (args.name and len(inputs) == 1) else None
+                if process_single(p, out_dir, debug=args.debug, card_safe=args.card_safe, out_name=nm):
+                    ok += 1
+            else:
+                if process_dual(p, out_dir, debug=args.debug):
+                    ok += 1
         except Exception:
             print("✗ %s 出错：\n%s" % (p, traceback.format_exc()))
     print("完成：%d/%d 张 → %s" % (ok, len(inputs), out_dir))

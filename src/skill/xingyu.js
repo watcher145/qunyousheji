@@ -1681,59 +1681,79 @@ xingyu_zhanyuan: {
 	filter(event, player) {
 		return event.player != player && player.countCards("he") > 0;
 	},
-	// 「对某人使用一张牌」标准（docs/技能模板与印牌.md §使用一张牌/对某人使用一张牌）：
-	// · 不受距离限制：canUse 第 3 参 distance=false，跳过 targetInRange
-	// · 牌池 = 能对目标使用 或 能对自己使用（酒/装备/无中/非满血桃等自身目标牌不被排除）
-	// · 自动排除满血桃、闪/无懈、以及对该目标和自己都没有合法目标的牌；额外排除 multitarget
-	// · 次数：战缘拥有者回合外使用 → cardUsable 的 phaseUse 分支放行；
-	//   被战缘的角色在自己的出牌阶段使用【杀】→ 正常受本回合次数限制
-	async useCardOn(user, target, prefix) {
-		user.storage.xingyu_zhanyuan_damaged = false;
-		user.addTempSkill("xingyu_zhanyuan_damage");
+	async useCardOn(user, target) {
 		const phaseUse = _status.event.getParent("phaseUse");
 		const usableEvent = { player: user, getParent: () => phaseUse || { name: "none" } };
 		const res = await user
-			.chooseToUse(
-				(card) =>
-					!get.info(card).multitarget &&
-					(user.canUse(card, target, false) || user.canUse(card, user, false)) &&
-					lib.filter.cardUsable(card, user, usableEvent),
-				`战缘：${prefix}对${get.translation(target)}使用一张牌`,
-				(card, me, to) => to === target && lib.filter.targetEnabled(card, me, to)
-			)
+			.chooseToUse({
+				chooseonly: true,
+				selectTarget: -1,
+				prompt: `战缘：你可以对${get.translation(target)}使用一张牌`,
+				filterCard(card) {
+					const info = get.info(card);
+					if (!info || info.multitarget || info.notarget) return false;
+					const modCardEnabled = game.checkMod(card, user, "unchanged", "cardEnabled", user);
+					if (modCardEnabled !== "unchanged" && !modCardEnabled) return false;
+					if (!lib.filter.cardUsable(card, user, usableEvent)) return false;
+					const pe = game.checkMod(card, user, target, "unchanged", "playerEnabled", user);
+					if (pe !== "unchanged") return Boolean(pe);
+					const te = game.checkMod(card, user, target, "unchanged", "targetEnabled", target);
+					if (te !== "unchanged") return Boolean(te);
+					if (info.toself) {
+						if (get.type(card) == "equip") return target.canEquip(card, true);
+						return typeof info.filterTarget === "function"
+							? Boolean(info.filterTarget(card, target, target))
+							: true;
+					}
+					return user.canUse(card, target, false, false);
+				},
+				filterTarget(card, me, to) {
+					return to === target;
+				},
+			})
 			.forResult();
+		if (!res?.bool) return { used: false, damaged: false };
+		const usedCard = res.card || res.cards?.[0];
+		if (!usedCard) return { used: false, damaged: false };
+		const usedCards = res.cards?.length ? res.cards : get.itemtype(usedCard) === "card" ? [usedCard] : [];
+		user.storage.xingyu_zhanyuan_damaged = false;
+		user.addTempSkill("xingyu_zhanyuan_damage");
+		const useEvt = user.useCard(usedCard, usedCards, [target]);
+		useEvt.xingyuZhanyuan = true;
+		await useEvt;
 		const damaged = !!user.storage.xingyu_zhanyuan_damaged;
 		user.removeSkill("xingyu_zhanyuan_damage");
-		return { used: !!res?.bool && !!res.cards?.length, damaged };
+		delete user.storage.xingyu_zhanyuan_damaged;
+		return { used: true, damaged };
 	},
 	async content(event, trigger, player) {
 		const target = trigger.player;
-		// 标记本次结算链：xingyu_zhanyuan_damage 据此判断"造成伤害的牌是不是战缘用的"
-		event.xingyuZhanyuan = true;
-		const first = await lib.skill.xingyu_zhanyuan.useCardOn(player, target, "");
-		if (!first.used || first.damaged || !target.isIn() || target.countCards("he") == 0) return;
-		const second = await lib.skill.xingyu_zhanyuan.useCardOn(target, player, "其可以");
+		const first = await lib.skill.xingyu_zhanyuan.useCardOn(player, target);
+		if (!first.used || first.damaged || !target.isIn() || !player.isIn() || target.countCards("he") == 0) return;
+		const second = await lib.skill.xingyu_zhanyuan.useCardOn(target, player);
 		if (!second.used || second.damaged || !player.isIn() || !target.isIn()) return;
-		await player.draw();
-		await target.draw();
+		const drawRes = await player
+			.chooseBool(`战缘：是否与${get.translation(target)}各摸一张牌？`)
+			.set("ai", () => get.attitude(player, target) >= 0)
+			.forResult();
+		if (drawRes?.bool) {
+			await player.draw();
+			if (target.isIn()) await target.draw();
+		}
 	},
 },
-// 战缘的伤害记录：source 为用牌者，伤害链上挂着战缘事件时打标记（勿用 getHistory 扫 useCard，
-// 之前 await player.useCard(...) 拿到的是 undefined，导致"造成了伤害"永远判不出来）
+// 战缘的伤害记录：全局监听 damageAfter，伤害链上挂着战缘用牌事件时打标记
 xingyu_zhanyuan_damage: {
 	charlotte: true,
 	forced: true,
 	silent: true,
 	popup: false,
-	trigger: { source: "damageAfter" },
+	trigger: { global: "damageAfter" },
 	filter(event) {
 		// getParent 未命中返回 {}（真值），必须判 .name
 		return !!event.getParent((evt) => evt.xingyuZhanyuan)?.name;
 	},
 	async content(event, trigger, player) {
-		await lib.skill.xingyu_zhanyuan_damage.run(event, trigger, player);
-	},
-	run(event, trigger, player) {
 		player.storage.xingyu_zhanyuan_damaged = true;
 	},
 },
