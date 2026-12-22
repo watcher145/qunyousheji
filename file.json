@@ -1,5 +1,5 @@
 {
-	"lastEditTime": "2026/12/19 00:06:07",
+	"lastEditTime": "2026/12/23 00:54:44",
 	"files": [
 		{
 			"path": "README.md",
@@ -10,8 +10,1404 @@
 			"size": 59
 		},
 		{
+			"path": "audio/die/chashui_beigongboyu.mp3",
+			"size": 81286
+		},
+		{
+			"path": "audio/die/chashui_bianfuren.mp3",
+			"size": 187865
+		},
+		{
+			"path": "audio/die/chashui_bocai.mp3",
+			"size": 93824
+		},
+		{
+			"path": "audio/die/chashui_caohong.mp3",
+			"size": 65821
+		},
+		{
+			"path": "audio/die/chashui_chengpu.mp3",
+			"size": 25279
+		},
+		{
+			"path": "audio/die/chashui_chenqi.mp3",
+			"size": 120992
+		},
+		{
+			"path": "audio/die/chashui_chenshou.mp3",
+			"size": 82957
+		},
+		{
+			"path": "audio/die/chashui_dengyang.mp3",
+			"size": 99676
+		},
+		{
+			"path": "audio/die/chashui_dianman.mp3",
+			"size": 117230
+		},
+		{
+			"path": "audio/die/chashui_dinggu.mp3",
+			"size": 123917
+		},
+		{
+			"path": "audio/die/chashui_duji.mp3",
+			"size": 85883
+		},
+		{
+			"path": "audio/die/chashui_ganfuren.mp3",
+			"size": 125171
+		},
+		{
+			"path": "audio/die/chashui_guanning.mp3",
+			"size": 108035
+		},
+		{
+			"path": "audio/die/chashui_heding.mp3",
+			"size": 120992
+		},
+		{
+			"path": "audio/die/chashui_hezeng.mp3",
+			"size": 120992
+		},
+		{
+			"path": "audio/die/chashui_huanjie.mp3",
+			"size": 75434
+		},
+		{
+			"path": "audio/die/chashui_huojun.mp3",
+			"size": 102602
+		},
+		{
+			"path": "audio/die/chashui_jihuo.mp3",
+			"size": 101766
+		},
+		{
+			"path": "audio/die/chashui_kangsenghui.mp3",
+			"size": 114722
+		},
+		{
+			"path": "audio/die/chashui_lingju.mp3",
+			"size": 70419
+		},
+		{
+			"path": "audio/die/chashui_liuezhi.mp3",
+			"size": 156936
+		},
+		{
+			"path": "audio/die/chashui_liuezhi_jp.mp3",
+			"size": 196642
+		},
+		{
+			"path": "audio/die/chashui_liuyans.mp3",
+			"size": 65403
+		},
+		{
+			"path": "audio/die/chashui_liyis.mp3",
+			"size": 77524
+		},
+		{
+			"path": "audio/die/chashui_majun.mp3",
+			"size": 69583
+		},
+		{
+			"path": "audio/die/chashui_mohuba.mp3",
+			"size": 75852
+		},
+		{
+			"path": "audio/die/chashui_qiwannian.mp3",
+			"size": 128933
+		},
+		{
+			"path": "audio/die/chashui_shibao.mp3",
+			"size": 100512
+		},
+		{
+			"path": "audio/die/chashui_simafu.mp3",
+			"size": 169057
+		},
+		{
+			"path": "audio/die/chashui_sunxiu.mp3",
+			"size": 87137
+		},
+		{
+			"path": "audio/die/chashui_tuobashamohan.mp3",
+			"size": 75434
+		},
+		{
+			"path": "audio/die/chashui_wangbiaofangji.mp3",
+			"size": 70837
+		},
+		{
+			"path": "audio/die/chashui_wangbiaofangji_2.mp3",
+			"size": 56626
+		},
+		{
+			"path": "audio/die/chashui_wangchong.mp3",
+			"size": 26951
+		},
+		{
+			"path": "audio/die/chashui_wangjun.mp3",
+			"size": 64985
+		},
+		{
+			"path": "audio/die/chashui_wangping.mp3",
+			"size": 61224
+		},
+		{
+			"path": "audio/die/chashui_wangxiang.mp3",
+			"size": 87973
+		},
+		{
+			"path": "audio/die/chashui_weihuacun.mp3",
+			"size": 113469
+		},
+		{
+			"path": "audio/die/chashui_weiyao.mp3",
+			"size": 82122
+		},
+		{
+			"path": "audio/die/chashui_weizhen.mp3",
+			"size": 146905
+		},
+		{
+			"path": "audio/die/chashui_wugang.mp3",
+			"size": 98840
+		},
+		{
+			"path": "audio/die/chashui_xiahouba.mp3",
+			"size": 74180
+		},
+		{
+			"path": "audio/die/chashui_xunxu.mp3",
+			"size": 92989
+		},
+		{
+			"path": "audio/die/chashui_yinguan.mp3",
+			"size": 110543
+		},
+		{
+			"path": "audio/die/chashui_yingyang.mp3",
+			"size": 36564
+		},
+		{
+			"path": "audio/die/chashui_yuanwei.mp3",
+			"size": 124335
+		},
+		{
+			"path": "audio/die/chashui_zhanghua.mp3",
+			"size": 112215
+		},
+		{
+			"path": "audio/die/chashui_zhangrangzhaozhong.mp3",
+			"size": 75852
+		},
+		{
+			"path": "audio/die/chashui_zhangwen.mp3",
+			"size": 40326
+		},
+		{
+			"path": "audio/die/chashui_zhangxiu.mp3",
+			"size": 139800
+		},
+		{
+			"path": "audio/die/chashui_zhengtai.mp3",
+			"size": 104273
+		},
+		{
+			"path": "audio/die/chashui_zhengxuan.mp3",
+			"size": 88391
+		},
+		{
+			"path": "audio/die/chashui_zhonglimu.mp3",
+			"size": 91735
+		},
+		{
+			"path": "audio/die/chashui_zhoutai.mp3",
+			"size": 120156
+		},
+		{
+			"path": "audio/die/chashui_zhujianping.mp3",
+			"size": 139800
+		},
+		{
+			"path": "audio/die/chashui_zulang.mp3",
+			"size": 102602
+		},
+		{
+			"path": "audio/die/chashui_zuosi.mp3",
+			"size": 72926
+		},
+		{
+			"path": "audio/skill/chashui_andong1.mp3",
+			"size": 63313
+		},
+		{
+			"path": "audio/skill/chashui_andong2.mp3",
+			"size": 61642
+		},
+		{
+			"path": "audio/skill/chashui_andong3.mp3",
+			"size": 82122
+		},
+		{
+			"path": "audio/skill/chashui_andong4.mp3",
+			"size": 104691
+		},
+		{
+			"path": "audio/skill/chashui_anjing1.mp3",
+			"size": 70837
+		},
+		{
+			"path": "audio/skill/chashui_anjing2.mp3",
+			"size": 92571
+		},
+		{
+			"path": "audio/skill/chashui_benhan1.mp3",
+			"size": 56626
+		},
+		{
+			"path": "audio/skill/chashui_benhan2.mp3",
+			"size": 59970
+		},
+		{
+			"path": "audio/skill/chashui_benhan3.mp3",
+			"size": 67911
+		},
+		{
+			"path": "audio/skill/chashui_benhan4.mp3",
+			"size": 82540
+		},
+		{
+			"path": "audio/skill/chashui_benhan5.mp3",
+			"size": 98840
+		},
+		{
+			"path": "audio/skill/chashui_benhan6.mp3",
+			"size": 57880
+		},
+		{
+			"path": "audio/skill/chashui_bingxin1.mp3",
+			"size": 73762
+		},
+		{
+			"path": "audio/skill/chashui_bingxin2.mp3",
+			"size": 92989
+		},
+		{
+			"path": "audio/skill/chashui_chenglie1.mp3",
+			"size": 82957
+		},
+		{
+			"path": "audio/skill/chashui_chenglie2.mp3",
+			"size": 79614
+		},
+		{
+			"path": "audio/skill/chashui_chengquan1.mp3",
+			"size": 105527
+		},
+		{
+			"path": "audio/skill/chashui_chengquan2.mp3",
+			"size": 91735
+		},
+		{
+			"path": "audio/skill/chashui_chizong1.mp3",
+			"size": 58298
+		},
+		{
+			"path": "audio/skill/chashui_chizong2.mp3",
+			"size": 66239
+		},
+		{
+			"path": "audio/skill/chashui_chouren1.mp3",
+			"size": 113051
+		},
+		{
+			"path": "audio/skill/chashui_chouren2.mp3",
+			"size": 55790
+		},
+		{
+			"path": "audio/skill/chashui_chuaicun1.mp3",
+			"size": 75434
+		},
+		{
+			"path": "audio/skill/chashui_chuaicun2.mp3",
+			"size": 59134
+		},
+		{
+			"path": "audio/skill/chashui_chuangxun1.mp3",
+			"size": 64567
+		},
+		{
+			"path": "audio/skill/chashui_chuangxun2.mp3",
+			"size": 73762
+		},
+		{
+			"path": "audio/skill/chashui_chuangxun3.mp3",
+			"size": 74598
+		},
+		{
+			"path": "audio/skill/chashui_dangkou1.mp3",
+			"size": 209181
+		},
+		{
+			"path": "audio/skill/chashui_dangkou2.mp3",
+			"size": 73762
+		},
+		{
+			"path": "audio/skill/chashui_daojie1.mp3",
+			"size": 81286
+		},
+		{
+			"path": "audio/skill/chashui_daojie2.mp3",
+			"size": 68329
+		},
+		{
+			"path": "audio/skill/chashui_debao1.mp3",
+			"size": 129351
+		},
+		{
+			"path": "audio/skill/chashui_debao2.mp3",
+			"size": 82957
+		},
+		{
+			"path": "audio/skill/chashui_dengjie1.mp3",
+			"size": 115558
+		},
+		{
+			"path": "audio/skill/chashui_dengjie2.mp3",
+			"size": 111379
+		},
+		{
+			"path": "audio/skill/chashui_dengjie3.mp3",
+			"size": 103437
+		},
+		{
+			"path": "audio/skill/chashui_dengjie4.mp3",
+			"size": 101766
+		},
+		{
+			"path": "audio/skill/chashui_dengjie5.mp3",
+			"size": 104273
+		},
+		{
+			"path": "audio/skill/chashui_dengjie6.mp3",
+			"size": 108871
+		},
+		{
+			"path": "audio/skill/chashui_deqing1.mp3",
+			"size": 70837
+		},
+		{
+			"path": "audio/skill/chashui_deqing2.mp3",
+			"size": 53700
+		},
+		{
+			"path": "audio/skill/chashui_deqing3.mp3",
+			"size": 60806
+		},
+		{
+			"path": "audio/skill/chashui_deqing4.mp3",
+			"size": 59134
+		},
+		{
+			"path": "audio/skill/chashui_dianjie1.mp3",
+			"size": 80450
+		},
+		{
+			"path": "audio/skill/chashui_dianjie2.mp3",
+			"size": 84211
+		},
+		{
+			"path": "audio/skill/chashui_dianjie3.mp3",
+			"size": 95078
+		},
+		{
+			"path": "audio/skill/chashui_dingshi1.mp3",
+			"size": 112215
+		},
+		{
+			"path": "audio/skill/chashui_dingshi2.mp3",
+			"size": 111379
+		},
+		{
+			"path": "audio/skill/chashui_fangzi1.mp3",
+			"size": 102184
+		},
+		{
+			"path": "audio/skill/chashui_fangzi2.mp3",
+			"size": 116812
+		},
+		{
+			"path": "audio/skill/chashui_feijun1.mp3",
+			"size": 61224
+		},
+		{
+			"path": "audio/skill/chashui_feijun2.mp3",
+			"size": 57044
+		},
+		{
+			"path": "audio/skill/chashui_feijun3.mp3",
+			"size": 24025
+		},
+		{
+			"path": "audio/skill/chashui_feijun4.mp3",
+			"size": 23189
+		},
+		{
+			"path": "audio/skill/chashui_feijun5.mp3",
+			"size": 26115
+		},
+		{
+			"path": "audio/skill/chashui_feijun6.mp3",
+			"size": 26533
+		},
+		{
+			"path": "audio/skill/chashui_feijun7.mp3",
+			"size": 25697
+		},
+		{
+			"path": "audio/skill/chashui_feijun8.mp3",
+			"size": 41997
+		},
+		{
+			"path": "audio/skill/chashui_fenpan1.mp3",
+			"size": 88391
+		},
+		{
+			"path": "audio/skill/chashui_fenpan2.mp3",
+			"size": 75852
+		},
+		{
+			"path": "audio/skill/chashui_fenpan3.mp3",
+			"size": 80032
+		},
+		{
+			"path": "audio/skill/chashui_fenwu1.mp3",
+			"size": 25279
+		},
+		{
+			"path": "audio/skill/chashui_fenwu2.mp3",
+			"size": 59134
+		},
+		{
+			"path": "audio/skill/chashui_fenyuan1.mp3",
+			"size": 62895
+		},
+		{
+			"path": "audio/skill/chashui_fenyuan2.mp3",
+			"size": 80032
+		},
+		{
+			"path": "audio/skill/chashui_fujie1.mp3",
+			"size": 115140
+		},
+		{
+			"path": "audio/skill/chashui_fujie2.mp3",
+			"size": 141890
+		},
+		{
+			"path": "audio/skill/chashui_fujie3.mp3",
+			"size": 83793
+		},
+		{
+			"path": "audio/skill/chashui_guijian1.mp3",
+			"size": 64567
+		},
+		{
+			"path": "audio/skill/chashui_guijian2.mp3",
+			"size": 63313
+		},
+		{
+			"path": "audio/skill/chashui_guijian3.mp3",
+			"size": 73762
+		},
+		{
+			"path": "audio/skill/chashui_guijian4.mp3",
+			"size": 63313
+		},
+		{
+			"path": "audio/skill/chashui_guye1.mp3",
+			"size": 122664
+		},
+		{
+			"path": "audio/skill/chashui_guye2.mp3",
+			"size": 129351
+		},
+		{
+			"path": "audio/skill/chashui_hanlv1.mp3",
+			"size": 72509
+		},
+		{
+			"path": "audio/skill/chashui_hanlv2.mp3",
+			"size": 43251
+		},
+		{
+			"path": "audio/skill/chashui_hanlv3.mp3",
+			"size": 161116
+		},
+		{
+			"path": "audio/skill/chashui_hanlv4.mp3",
+			"size": 35310
+		},
+		{
+			"path": "audio/skill/chashui_hongcui1.mp3",
+			"size": 148577
+		},
+		{
+			"path": "audio/skill/chashui_hongcui2.mp3",
+			"size": 64985
+		},
+		{
+			"path": "audio/skill/chashui_hongkuang1.mp3",
+			"size": 108871
+		},
+		{
+			"path": "audio/skill/chashui_hongkuang2.mp3",
+			"size": 98840
+		},
+		{
+			"path": "audio/skill/chashui_hongkuang3.mp3",
+			"size": 107617
+		},
+		{
+			"path": "audio/skill/chashui_huize1.mp3",
+			"size": 109289
+		},
+		{
+			"path": "audio/skill/chashui_huize2.mp3",
+			"size": 91735
+		},
+		{
+			"path": "audio/skill/chashui_huize3.mp3",
+			"size": 75852
+		},
+		{
+			"path": "audio/skill/chashui_jiangdao1.mp3",
+			"size": 55372
+		},
+		{
+			"path": "audio/skill/chashui_jiangdao2.mp3",
+			"size": 82122
+		},
+		{
+			"path": "audio/skill/chashui_jiangdao3.mp3",
+			"size": 77106
+		},
+		{
+			"path": "audio/skill/chashui_jianju1.mp3",
+			"size": 57462
+		},
+		{
+			"path": "audio/skill/chashui_jianju2.mp3",
+			"size": 58298
+		},
+		{
+			"path": "audio/skill/chashui_jianju3.mp3",
+			"size": 61224
+		},
+		{
+			"path": "audio/skill/chashui_jianju4.mp3",
+			"size": 70419
+		},
+		{
+			"path": "audio/skill/chashui_jianju5.mp3",
+			"size": 77106
+		},
+		{
+			"path": "audio/skill/chashui_jianju6.mp3",
+			"size": 87973
+		},
+		{
+			"path": "audio/skill/chashui_jianzhi1.mp3",
+			"size": 70419
+		},
+		{
+			"path": "audio/skill/chashui_jianzhi2.mp3",
+			"size": 104691
+		},
+		{
+			"path": "audio/skill/chashui_jianzhi3.mp3",
+			"size": 82122
+		},
+		{
+			"path": "audio/skill/chashui_jiexin1.mp3",
+			"size": 59552
+		},
+		{
+			"path": "audio/skill/chashui_jiexin2.mp3",
+			"size": 63313
+		},
+		{
+			"path": "audio/skill/chashui_jiexin3.mp3",
+			"size": 52446
+		},
+		{
+			"path": "audio/skill/chashui_jingnu1.mp3",
+			"size": 86719
+		},
+		{
+			"path": "audio/skill/chashui_jingnu2.mp3",
+			"size": 64567
+		},
+		{
+			"path": "audio/skill/chashui_jiyong1.mp3",
+			"size": 97586
+		},
+		{
+			"path": "audio/skill/chashui_jiyong2.mp3",
+			"size": 79614
+		},
+		{
+			"path": "audio/skill/chashui_juejue1.mp3",
+			"size": 64985
+		},
+		{
+			"path": "audio/skill/chashui_juejue2.mp3",
+			"size": 36564
+		},
+		{
+			"path": "audio/skill/chashui_juzheng1.mp3",
+			"size": 39490
+		},
+		{
+			"path": "audio/skill/chashui_juzheng2.mp3",
+			"size": 75016
+		},
+		{
+			"path": "audio/skill/chashui_kouhuo1.mp3",
+			"size": 50775
+		},
+		{
+			"path": "audio/skill/chashui_kouhuo2.mp3",
+			"size": 67911
+		},
+		{
+			"path": "audio/skill/chashui_kouhuo3.mp3",
+			"size": 67075
+		},
+		{
+			"path": "audio/skill/chashui_kuitian1.mp3",
+			"size": 108035
+		},
+		{
+			"path": "audio/skill/chashui_kuitian2.mp3",
+			"size": 91317
+		},
+		{
+			"path": "audio/skill/chashui_kunyi1.mp3",
+			"size": 82540
+		},
+		{
+			"path": "audio/skill/chashui_kunyi2.mp3",
+			"size": 93406
+		},
+		{
+			"path": "audio/skill/chashui_lanxin1.mp3",
+			"size": 82540
+		},
+		{
+			"path": "audio/skill/chashui_lanxin2.mp3",
+			"size": 69165
+		},
+		{
+			"path": "audio/skill/chashui_lianfang1.mp3",
+			"size": 117648
+		},
+		{
+			"path": "audio/skill/chashui_lianfang2.mp3",
+			"size": 129351
+		},
+		{
+			"path": "audio/skill/chashui_lianhe1.mp3",
+			"size": 120992
+		},
+		{
+			"path": "audio/skill/chashui_lianhe2.mp3",
+			"size": 68747
+		},
+		{
+			"path": "audio/skill/chashui_lianxiu1.mp3",
+			"size": 107617
+		},
+		{
+			"path": "audio/skill/chashui_lianxiu2.mp3",
+			"size": 94660
+		},
+		{
+			"path": "audio/skill/chashui_lianxiu3.mp3",
+			"size": 97586
+		},
+		{
+			"path": "audio/skill/chashui_lianxiu4.mp3",
+			"size": 96332
+		},
+		{
+			"path": "audio/skill/chashui_lianxiu5.mp3",
+			"size": 94242
+		},
+		{
+			"path": "audio/skill/chashui_lianxiu6.mp3",
+			"size": 98840
+		},
+		{
+			"path": "audio/skill/chashui_liaoge1.mp3",
+			"size": 113051
+		},
+		{
+			"path": "audio/skill/chashui_liaoge2.mp3",
+			"size": 110961
+		},
+		{
+			"path": "audio/skill/chashui_liaoge3.mp3",
+			"size": 87137
+		},
+		{
+			"path": "audio/skill/chashui_liaoge4.mp3",
+			"size": 59970
+		},
+		{
+			"path": "audio/skill/chashui_lingju_start.mp3",
+			"size": 34892
+		},
+		{
+			"path": "audio/skill/chashui_lizang1.mp3",
+			"size": 75434
+		},
+		{
+			"path": "audio/skill/chashui_lizang2.mp3",
+			"size": 85465
+		},
+		{
+			"path": "audio/skill/chashui_mengsong1.mp3",
+			"size": 111797
+		},
+		{
+			"path": "audio/skill/chashui_mengsong2.mp3",
+			"size": 134366
+		},
+		{
+			"path": "audio/skill/chashui_nianzhi1.mp3",
+			"size": 123917
+		},
+		{
+			"path": "audio/skill/chashui_nianzhi2.mp3",
+			"size": 125171
+		},
+		{
+			"path": "audio/skill/chashui_pianpian1.mp3",
+			"size": 73762
+		},
+		{
+			"path": "audio/skill/chashui_pianpian2.mp3",
+			"size": 67911
+		},
+		{
+			"path": "audio/skill/chashui_pianpian3.mp3",
+			"size": 144397
+		},
+		{
+			"path": "audio/skill/chashui_pianpian4.mp3",
+			"size": 85883
+		},
+		{
+			"path": "audio/skill/chashui_piaobo1.mp3",
+			"size": 73762
+		},
+		{
+			"path": "audio/skill/chashui_piaobo2.mp3",
+			"size": 73344
+		},
+		{
+			"path": "audio/skill/chashui_piaobo_jp1.mp3",
+			"size": 166967
+		},
+		{
+			"path": "audio/skill/chashui_piaobo_jp2.mp3",
+			"size": 111379
+		},
+		{
+			"path": "audio/skill/chashui_pingyue1.mp3",
+			"size": 86301
+		},
+		{
+			"path": "audio/skill/chashui_pingyue2.mp3",
+			"size": 117230
+		},
+		{
+			"path": "audio/skill/chashui_qiaozhu1.mp3",
+			"size": 77106
+		},
+		{
+			"path": "audio/skill/chashui_qiaozhu2.mp3",
+			"size": 69583
+		},
+		{
+			"path": "audio/skill/chashui_qisang1.mp3",
+			"size": 74180
+		},
+		{
+			"path": "audio/skill/chashui_qisang2.mp3",
+			"size": 72926
+		},
+		{
+			"path": "audio/skill/chashui_qiuqiu1.mp3",
+			"size": 75434
+		},
+		{
+			"path": "audio/skill/chashui_qiuqiu2.mp3",
+			"size": 55372
+		},
+		{
+			"path": "audio/skill/chashui_qiuqiu3.mp3",
+			"size": 87137
+		},
+		{
+			"path": "audio/skill/chashui_qiwei1.mp3",
+			"size": 66239
+		},
+		{
+			"path": "audio/skill/chashui_qiwei2.mp3",
+			"size": 66239
+		},
+		{
+			"path": "audio/skill/chashui_ranjiang1.mp3",
+			"size": 94660
+		},
+		{
+			"path": "audio/skill/chashui_ranjiang2.mp3",
+			"size": 123917
+		},
+		{
+			"path": "audio/skill/chashui_raoguo1.mp3",
+			"size": 79196
+		},
+		{
+			"path": "audio/skill/chashui_raoguo2.mp3",
+			"size": 54536
+		},
+		{
+			"path": "audio/skill/chashui_roujia1.mp3",
+			"size": 67493
+		},
+		{
+			"path": "audio/skill/chashui_roujia2.mp3",
+			"size": 64985
+		},
+		{
+			"path": "audio/skill/chashui_shanji1.mp3",
+			"size": 113051
+		},
+		{
+			"path": "audio/skill/chashui_shanji2.mp3",
+			"size": 108035
+		},
+		{
+			"path": "audio/skill/chashui_shanmeng1.mp3",
+			"size": 63313
+		},
+		{
+			"path": "audio/skill/chashui_shanmeng2.mp3",
+			"size": 74598
+		},
+		{
+			"path": "audio/skill/chashui_sheniang1.mp3",
+			"size": 46177
+		},
+		{
+			"path": "audio/skill/chashui_sheniang2.mp3",
+			"size": 80450
+		},
+		{
+			"path": "audio/skill/chashui_shichong1.mp3",
+			"size": 98840
+		},
+		{
+			"path": "audio/skill/chashui_shichong2.mp3",
+			"size": 90481
+		},
+		{
+			"path": "audio/skill/chashui_shichong3.mp3",
+			"size": 39908
+		},
+		{
+			"path": "audio/skill/chashui_shiwan1.mp3",
+			"size": 82540
+		},
+		{
+			"path": "audio/skill/chashui_shiwan2.mp3",
+			"size": 74598
+		},
+		{
+			"path": "audio/skill/chashui_shixiang1.mp3",
+			"size": 103020
+		},
+		{
+			"path": "audio/skill/chashui_shixiang2.mp3",
+			"size": 86301
+		},
+		{
+			"path": "audio/skill/chashui_shiyin1.mp3",
+			"size": 95078
+		},
+		{
+			"path": "audio/skill/chashui_shiyin2.mp3",
+			"size": 128933
+		},
+		{
+			"path": "audio/skill/chashui_shushen1.mp3",
+			"size": 102602
+		},
+		{
+			"path": "audio/skill/chashui_shushen2.mp3",
+			"size": 89645
+		},
+		{
+			"path": "audio/skill/chashui_sixiang1.mp3",
+			"size": 85047
+		},
+		{
+			"path": "audio/skill/chashui_sixiang2.mp3",
+			"size": 98422
+		},
+		{
+			"path": "audio/skill/chashui_sixiang3.mp3",
+			"size": 49521
+		},
+		{
+			"path": "audio/skill/chashui_sixiang4.mp3",
+			"size": 77524
+		},
+		{
+			"path": "audio/skill/chashui_souliu1.mp3",
+			"size": 71673
+		},
+		{
+			"path": "audio/skill/chashui_souliu2.mp3",
+			"size": 84629
+		},
+		{
+			"path": "audio/skill/chashui_souliu3.mp3",
+			"size": 65403
+		},
+		{
+			"path": "audio/skill/chashui_souliu4.mp3",
+			"size": 64149
+		},
+		{
+			"path": "audio/skill/chashui_suizuo1.mp3",
+			"size": 89227
+		},
+		{
+			"path": "audio/skill/chashui_suizuo2.mp3",
+			"size": 92989
+		},
+		{
+			"path": "audio/skill/chashui_suizuo3.mp3",
+			"size": 115140
+		},
+		{
+			"path": "audio/skill/chashui_suofu1.mp3",
+			"size": 65821
+		},
+		{
+			"path": "audio/skill/chashui_suofu2.mp3",
+			"size": 64567
+		},
+		{
+			"path": "audio/skill/chashui_suofu3.mp3",
+			"size": 77942
+		},
+		{
+			"path": "audio/skill/chashui_suofu4.mp3",
+			"size": 82540
+		},
+		{
+			"path": "audio/skill/chashui_suofu5.mp3",
+			"size": 75852
+		},
+		{
+			"path": "audio/skill/chashui_tengchao1.mp3",
+			"size": 76270
+		},
+		{
+			"path": "audio/skill/chashui_tengchao2.mp3",
+			"size": 39072
+		},
+		{
+			"path": "audio/skill/chashui_tizheng1.mp3",
+			"size": 111797
+		},
+		{
+			"path": "audio/skill/chashui_tizheng2.mp3",
+			"size": 101766
+		},
+		{
+			"path": "audio/skill/chashui_tonglun1.mp3",
+			"size": 75852
+		},
+		{
+			"path": "audio/skill/chashui_tonglun2.mp3",
+			"size": 93824
+		},
+		{
+			"path": "audio/skill/chashui_tongzhi1.mp3",
+			"size": 92153
+		},
+		{
+			"path": "audio/skill/chashui_tongzhi2.mp3",
+			"size": 113051
+		},
+		{
+			"path": "audio/skill/chashui_wangjian1.mp3",
+			"size": 67493
+		},
+		{
+			"path": "audio/skill/chashui_wangjian2.mp3",
+			"size": 94660
+		},
+		{
+			"path": "audio/skill/chashui_weibing1.mp3",
+			"size": 60806
+		},
+		{
+			"path": "audio/skill/chashui_weibing2.mp3",
+			"size": 64985
+		},
+		{
+			"path": "audio/skill/chashui_woluan1.mp3",
+			"size": 67075
+		},
+		{
+			"path": "audio/skill/chashui_woluan2.mp3",
+			"size": 75434
+		},
+		{
+			"path": "audio/skill/chashui_woluan3.mp3",
+			"size": 81286
+		},
+		{
+			"path": "audio/skill/chashui_xiangqian1.mp3",
+			"size": 122664
+		},
+		{
+			"path": "audio/skill/chashui_xiangqian2.mp3",
+			"size": 72926
+		},
+		{
+			"path": "audio/skill/chashui_xiaobai1.mp3",
+			"size": 98004
+		},
+		{
+			"path": "audio/skill/chashui_xiaobai2.mp3",
+			"size": 105527
+		},
+		{
+			"path": "audio/skill/chashui_xifeng1.mp3",
+			"size": 62060
+		},
+		{
+			"path": "audio/skill/chashui_xifeng2.mp3",
+			"size": 64149
+		},
+		{
+			"path": "audio/skill/chashui_xiluan1.mp3",
+			"size": 108871
+		},
+		{
+			"path": "audio/skill/chashui_xiluan2.mp3",
+			"size": 97168
+		},
+		{
+			"path": "audio/skill/chashui_xingxue1.mp3",
+			"size": 123082
+		},
+		{
+			"path": "audio/skill/chashui_xingxue2.mp3",
+			"size": 62060
+		},
+		{
+			"path": "audio/skill/chashui_xiuren1.mp3",
+			"size": 81286
+		},
+		{
+			"path": "audio/skill/chashui_xiuren2.mp3",
+			"size": 58716
+		},
+		{
+			"path": "audio/skill/chashui_xuanfeng1.mp3",
+			"size": 75852
+		},
+		{
+			"path": "audio/skill/chashui_xuanfeng2.mp3",
+			"size": 76688
+		},
+		{
+			"path": "audio/skill/chashui_xunde1.mp3",
+			"size": 91735
+		},
+		{
+			"path": "audio/skill/chashui_xunde2.mp3",
+			"size": 99676
+		},
+		{
+			"path": "audio/skill/chashui_xuzhong1.mp3",
+			"size": 121410
+		},
+		{
+			"path": "audio/skill/chashui_xuzhong2.mp3",
+			"size": 149413
+		},
+		{
+			"path": "audio/skill/chashui_yanzhong1.mp3",
+			"size": 86719
+		},
+		{
+			"path": "audio/skill/chashui_yanzhong2.mp3",
+			"size": 122664
+		},
+		{
+			"path": "audio/skill/chashui_yanzhong_jp1.mp3",
+			"size": 125589
+		},
+		{
+			"path": "audio/skill/chashui_yanzhong_jp2.mp3",
+			"size": 107617
+		},
+		{
+			"path": "audio/skill/chashui_yanzhu1.mp3",
+			"size": 92153
+		},
+		{
+			"path": "audio/skill/chashui_yanzhu2.mp3",
+			"size": 66239
+		},
+		{
+			"path": "audio/skill/chashui_yanzhu3.mp3",
+			"size": 88809
+		},
+		{
+			"path": "audio/skill/chashui_yanzhu4.mp3",
+			"size": 74180
+		},
+		{
+			"path": "audio/skill/chashui_yifeng1.mp3",
+			"size": 99676
+		},
+		{
+			"path": "audio/skill/chashui_yifeng2.mp3",
+			"size": 96332
+		},
+		{
+			"path": "audio/skill/chashui_yifeng_jp1.mp3",
+			"size": 164460
+		},
+		{
+			"path": "audio/skill/chashui_yifeng_jp2.mp3",
+			"size": 142308
+		},
+		{
+			"path": "audio/skill/chashui_yihuo1.mp3",
+			"size": 83375
+		},
+		{
+			"path": "audio/skill/chashui_yihuo2.mp3",
+			"size": 128515
+		},
+		{
+			"path": "audio/skill/chashui_yingfa1.mp3",
+			"size": 79614
+		},
+		{
+			"path": "audio/skill/chashui_yingfa2.mp3",
+			"size": 97168
+		},
+		{
+			"path": "audio/skill/chashui_yingfa3.mp3",
+			"size": 91735
+		},
+		{
+			"path": "audio/skill/chashui_yingshi1.mp3",
+			"size": 55372
+		},
+		{
+			"path": "audio/skill/chashui_yingshi2.mp3",
+			"size": 85883
+		},
+		{
+			"path": "audio/skill/chashui_yinhe1.mp3",
+			"size": 130605
+		},
+		{
+			"path": "audio/skill/chashui_yinhe2.mp3",
+			"size": 77942
+		},
+		{
+			"path": "audio/skill/chashui_yinhe3.mp3",
+			"size": 92153
+		},
+		{
+			"path": "audio/skill/chashui_yintu1.mp3",
+			"size": 97168
+		},
+		{
+			"path": "audio/skill/chashui_yintu2.mp3",
+			"size": 72926
+		},
+		{
+			"path": "audio/skill/chashui_yishu1.mp3",
+			"size": 67493
+		},
+		{
+			"path": "audio/skill/chashui_yishu2.mp3",
+			"size": 67493
+		},
+		{
+			"path": "audio/skill/chashui_yuanbo1.mp3",
+			"size": 77524
+		},
+		{
+			"path": "audio/skill/chashui_yuanbo2.mp3",
+			"size": 70001
+		},
+		{
+			"path": "audio/skill/chashui_yuewen1.mp3",
+			"size": 78360
+		},
+		{
+			"path": "audio/skill/chashui_yuewen2.mp3",
+			"size": 77942
+		},
+		{
+			"path": "audio/skill/chashui_zaide1.mp3",
+			"size": 65403
+		},
+		{
+			"path": "audio/skill/chashui_zaide2.mp3",
+			"size": 101766
+		},
+		{
+			"path": "audio/skill/chashui_zaide3.mp3",
+			"size": 37818
+		},
+		{
+			"path": "audio/skill/chashui_zaobing1.mp3",
+			"size": 64567
+		},
+		{
+			"path": "audio/skill/chashui_zaobing2.mp3",
+			"size": 68329
+		},
+		{
+			"path": "audio/skill/chashui_zaobing3.mp3",
+			"size": 42833
+		},
+		{
+			"path": "audio/skill/chashui_zhaofu1.mp3",
+			"size": 46595
+		},
+		{
+			"path": "audio/skill/chashui_zhaofu2.mp3",
+			"size": 88809
+		},
+		{
+			"path": "audio/skill/chashui_zhaoluan1.mp3",
+			"size": 54536
+		},
+		{
+			"path": "audio/skill/chashui_zhaoluan2.mp3",
+			"size": 33220
+		},
+		{
+			"path": "audio/skill/chashui_zhengyin1.mp3",
+			"size": 78778
+		},
+		{
+			"path": "audio/skill/chashui_zhengyin2.mp3",
+			"size": 91735
+		},
+		{
+			"path": "audio/skill/chashui_zhenqu1.mp3",
+			"size": 62477
+		},
+		{
+			"path": "audio/skill/chashui_zhenqu2.mp3",
+			"size": 101766
+		},
+		{
+			"path": "audio/skill/chashui_zhidai1.mp3",
+			"size": 56626
+		},
+		{
+			"path": "audio/skill/chashui_zhidai2.mp3",
+			"size": 64567
+		},
+		{
+			"path": "audio/skill/chashui_zhiyue1.mp3",
+			"size": 77942
+		},
+		{
+			"path": "audio/skill/chashui_zhiyue2.mp3",
+			"size": 78360
+		},
+		{
+			"path": "audio/skill/chashui_zhuanfu1.mp3",
+			"size": 46595
+		},
+		{
+			"path": "audio/skill/chashui_zhuanfu2.mp3",
+			"size": 47849
+		},
+		{
+			"path": "audio/skill/chashui_zhujing1.mp3",
+			"size": 87555
+		},
+		{
+			"path": "audio/skill/chashui_zhujing2.mp3",
+			"size": 92571
+		},
+		{
+			"path": "audio/skill/chashui_zhuojun1.mp3",
+			"size": 153593
+		},
+		{
+			"path": "audio/skill/chashui_zhuojun2.mp3",
+			"size": 75434
+		},
+		{
+			"path": "audio/skill/chashui_zhuojun3.mp3",
+			"size": 123917
+		},
+		{
+			"path": "audio/skill/chashui_zhuojun4.mp3",
+			"size": 63731
+		},
+		{
+			"path": "audio/skill/chashui_zhuwo1.mp3",
+			"size": 99258
+		},
+		{
+			"path": "audio/skill/chashui_zhuwo2.mp3",
+			"size": 110543
+		},
+		{
+			"path": "audio/skill/chashui_zuojing1.mp3",
+			"size": 61224
+		},
+		{
+			"path": "audio/skill/chashui_zuojing2.mp3",
+			"size": 53700
+		},
+		{
+			"path": "audio/skill/chashui_zuojing3.mp3",
+			"size": 124753
+		},
+		{
+			"path": "audio/skill/chashui_zuojing4.mp3",
+			"size": 100512
+		},
+		{
 			"path": "extension.js",
-			"size": 3158
+			"size": 18573
 		},
 		{
 			"path": "image/card/README.txt",
@@ -554,32 +1950,152 @@
 			"size": 67042
 		},
 		{
+			"path": "image/character/zishu_bianrang.jpg",
+			"size": 31794
+		},
+		{
+			"path": "image/character/zishu_caohuan.jpg",
+			"size": 53341
+		},
+		{
+			"path": "image/character/zishu_chendao.jpg",
+			"size": 67629
+		},
+		{
+			"path": "image/character/zishu_chenzhen.jpg",
+			"size": 44284
+		},
+		{
+			"path": "image/character/zishu_dongzhuo.jpg",
+			"size": 55872
+		},
+		{
 			"path": "image/character/zishu_duanjiong.jpg",
 			"size": 264248
+		},
+		{
+			"path": "image/character/zishu_duosi.jpg",
+			"size": 38185
+		},
+		{
+			"path": "image/character/zishu_gaotanglong.jpg",
+			"size": 47258
+		},
+		{
+			"path": "image/character/zishu_hufen.jpg",
+			"size": 54984
 		},
 		{
 			"path": "image/character/zishu_liangxi.jpg",
 			"size": 34915
 		},
 		{
+			"path": "image/character/zishu_limi.jpg",
+			"size": 42602
+		},
+		{
+			"path": "image/character/zishu_liru.jpg",
+			"size": 52313
+		},
+		{
+			"path": "image/character/zishu_liufu.jpg",
+			"size": 50270
+		},
+		{
+			"path": "image/character/zishu_liuyan.jpg",
+			"size": 46061
+		},
+		{
+			"path": "image/character/zishu_lukang.jpg",
+			"size": 48836
+		},
+		{
+			"path": "image/character/zishu_maridi.jpg",
+			"size": 42911
+		},
+		{
 			"path": "image/character/zishu_panshu.jpg",
 			"size": 43934
+		},
+		{
+			"path": "image/character/zishu_panzhang.jpg",
+			"size": 60017
+		},
+		{
+			"path": "image/character/zishu_shenpei.jpg",
+			"size": 40126
+		},
+		{
+			"path": "image/character/zishu_sp_bianrang.jpg",
+			"size": 50536
+		},
+		{
+			"path": "image/character/zishu_sp_guli.jpg",
+			"size": 39666
+		},
+		{
+			"path": "image/character/zishu_sp_maohuanghou.jpg",
+			"size": 60890
+		},
+		{
+			"path": "image/character/zishu_sp_yongkai.jpg",
+			"size": 71643
+		},
+		{
+			"path": "image/character/zishu_sunba.jpg",
+			"size": 47663
 		},
 		{
 			"path": "image/character/zishu_wangguan.jpg",
 			"size": 193661
 		},
 		{
+			"path": "image/character/zishu_wangji.jpg",
+			"size": 46938
+		},
+		{
+			"path": "image/character/zishu_xinping.jpg",
+			"size": 48849
+		},
+		{
+			"path": "image/character/zishu_xinxianying.jpg",
+			"size": 42567
+		},
+		{
 			"path": "image/character/zishu_xunyu.jpg",
 			"size": 232053
+		},
+		{
+			"path": "image/character/zishu_yanghong.jpg",
+			"size": 49282
+		},
+		{
+			"path": "image/character/zishu_yuanshao.jpg",
+			"size": 63884
 		},
 		{
 			"path": "image/character/zishu_zangba.jpg",
 			"size": 68924
 		},
 		{
+			"path": "image/character/zishu_zhangfei.jpg",
+			"size": 54563
+		},
+		{
 			"path": "image/character/zishu_zhangjinyun.jpg",
 			"size": 237879
+		},
+		{
+			"path": "image/character/zishu_zhangyang.jpg",
+			"size": 44719
+		},
+		{
+			"path": "image/character/zishu_zhangyi.jpg",
+			"size": 48525
+		},
+		{
+			"path": "image/character/zishu_zhugejing.jpg",
+			"size": 44739
 		},
 		{
 			"path": "image/character/zizi_caozhencaoxiu.jpg",
@@ -619,11 +2135,11 @@
 		},
 		{
 			"path": "src/character/data.js",
-			"size": 69984
+			"size": 74100
 		},
 		{
 			"path": "src/character/intro.js",
-			"size": 36708
+			"size": 38338
 		},
 		{
 			"path": "src/character/patchAssets.js",
@@ -635,31 +2151,35 @@
 		},
 		{
 			"path": "src/character/title.js",
-			"size": 16134
+			"size": 17142
 		},
 		{
 			"path": "src/character/translate.js",
-			"size": 31063
+			"size": 33092
 		},
 		{
 			"path": "src/package.js",
-			"size": 25914
+			"size": 26439
 		},
 		{
 			"path": "src/precontent.js",
-			"size": 19313
+			"size": 20566
 		},
 		{
 			"path": "src/skill/chashui.js",
-			"size": 611638
+			"size": 624788
 		},
 		{
 			"path": "src/skill/chashuiSp.js",
-			"size": 42565
+			"size": 42906
 		},
 		{
 			"path": "src/skill/clan.js",
 			"size": 21141
+		},
+		{
+			"path": "src/skill/cunsiUi.js",
+			"size": 17094
 		},
 		{
 			"path": "src/skill/helpers.js",
@@ -671,19 +2191,19 @@
 		},
 		{
 			"path": "src/skill/index.js",
-			"size": 3250
+			"size": 3307
 		},
 		{
 			"path": "src/skill/maokuo.js",
-			"size": 222661
+			"size": 232204
 		},
 		{
 			"path": "src/skill/qunsai.js",
-			"size": 291160
+			"size": 223078
 		},
 		{
 			"path": "src/skill/sanshe.js",
-			"size": 733921
+			"size": 733744
 		},
 		{
 			"path": "src/skill/threed.js",
@@ -699,15 +2219,19 @@
 		},
 		{
 			"path": "src/skill/xingyu.js",
-			"size": 140951
+			"size": 141360
 		},
 		{
 			"path": "src/skill/yachai.js",
 			"size": 87342
 		},
 		{
+			"path": "src/skill/zishu.js",
+			"size": 172182
+		},
+		{
 			"path": "src/translate/chashui.js",
-			"size": 47764
+			"size": 82336
 		},
 		{
 			"path": "src/translate/clan.js",
@@ -715,11 +2239,11 @@
 		},
 		{
 			"path": "src/translate/dynamicTranslate.js",
-			"size": 47888
+			"size": 49613
 		},
 		{
 			"path": "src/translate/maokuo.js",
-			"size": 20591
+			"size": 20657
 		},
 		{
 			"path": "src/translate/misc.js",
@@ -771,7 +2295,7 @@
 		},
 		{
 			"path": "src/translate/zishu.js",
-			"size": 6867
+			"size": 20345
 		},
 		{
 			"path": "src/translate/zizi.js",
@@ -795,7 +2319,7 @@
 		},
 		{
 			"path": "tools/卡牌识别预处理/card_crop.py",
-			"size": 8265
+			"size": 15008
 		},
 		{
 			"path": "tools/卡牌识别预处理/使用说明.md",
@@ -804,6 +2328,10 @@
 		{
 			"path": "tools/卡牌识别预处理/启动.bat",
 			"size": 49
+		},
+		{
+			"path": "tools/插画裁切器/__pycache__/插画裁切器.cpython-311.pyc",
+			"size": 54031
 		},
 		{
 			"path": "tools/插画裁切器/yunet.onnx",
@@ -819,7 +2347,7 @@
 		},
 		{
 			"path": "tools/插画裁切器/插画裁切器.py",
-			"size": 29523
+			"size": 32270
 		},
 		{
 			"path": "tools/更新readme.bat",
