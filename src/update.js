@@ -76,6 +76,19 @@ const esc = (str) =>
 		.replace(/"/g, "&quot;");
 
 const isSkipPath = (path) => SKIP_FILES.has(path) || SKIP_PREFIXES.some((prefix) => path.startsWith(prefix));
+const parseEditTime = (str) => {
+	if (typeof str !== "string" || !str.trim()) return 0;
+	const ts = Date.parse(str.trim().replace(/-/g, "/"));
+	return Number.isFinite(ts) ? ts : 0;
+};
+async function isLocalGitRepo() {
+	try {
+		const head = await game.promises.readFileAsText(`${EXT_DIR}/.git/HEAD`);
+		return typeof head === "string" && head.trim().length > 0;
+	} catch {
+		return false;
+	}
+}
 const fmtSize = (bytes) => {
 	const n = Number(bytes) || 0;
 	if (n < 1024) return `${n} B`;
@@ -306,7 +319,14 @@ export function computeDiffPlan(localManifest, remoteManifest, forceFull = false
 	const localFiles = localManifest?.files || [];
 	const localMap = new Map(localFiles.map((item) => [item.path, item.size]));
 
-	const mode = forceFull ? "full" : !localManifest ? "full" : localManifest.lastEditTime === remoteTime ? "same" : "diff";
+	const localTs = parseEditTime(localManifest?.lastEditTime);
+	const remoteTs = parseEditTime(remoteTime);
+	const isLocalNewer = Boolean(localManifest && localTs && remoteTs && localTs > remoteTs);
+	const isUpToDateByTime = Boolean(
+		localManifest && (localManifest.lastEditTime === remoteTime || (localTs && remoteTs && localTs >= remoteTs))
+	);
+
+	let mode = forceFull ? "full" : !localManifest ? "full" : isUpToDateByTime ? "same" : "diff";
 	const changedItems =
 		mode === "same"
 			? []
@@ -314,16 +334,21 @@ export function computeDiffPlan(localManifest, remoteManifest, forceFull = false
 				? remoteFiles.filter((item) => localMap.get(item.path) !== item.size)
 				: remoteFiles;
 
-	const needDownload = changedItems.map((item) => item.path);
-	if (mode !== "same" && !needDownload.includes(INFO_JSON)) {
-		needDownload.push(INFO_JSON);
-	}
 	const deleteList =
 		mode === "same"
 			? []
 			: localFiles
 					.map((item) => item.path)
 					.filter((path) => !manifestMap.has(path) && !isSkipPath(path));
+
+	if (mode === "diff" && !changedItems.length && !deleteList.length) {
+		mode = "same";
+	}
+
+	const needDownload = changedItems.map((item) => item.path);
+	if (mode !== "same" && !needDownload.includes(INFO_JSON)) {
+		needDownload.push(INFO_JSON);
+	}
 
 	const added = [];
 	const modified = [];
@@ -333,7 +358,7 @@ export function computeDiffPlan(localManifest, remoteManifest, forceFull = false
 	}
 
 	const totalBytes = needDownload.reduce((sum, path) => sum + (manifestMap.get(path) || 0), 0);
-	return { mode, remoteTime, manifestMap, needDownload, deleteList, added, modified, totalBytes };
+	return { mode, isLocalNewer, remoteTime, manifestMap, needDownload, deleteList, added, modified, totalBytes };
 }
 
 function summarizeCategories(paths) {
@@ -773,19 +798,27 @@ export async function openExtensionUpdater() {
 			}
 			if (mySeq !== checkSeq || !document.getElementById(OVERLAY_ID)) return;
 
-			const { manifest: localManifest, info: localInfo } = await readLocalBaseline();
+			const [{ manifest: localManifest, info: localInfo }, devRepo] = await Promise.all([readLocalBaseline(), isLocalGitRepo()]);
 			if (mySeq !== checkSeq || !document.getElementById(OVERLAY_ID)) return;
 
 			const state = { source: usedSource };
 			const plan = computeDiffPlan(localManifest, remoteManifest, false);
 			const localTime = localManifest?.lastEditTime || localInfo?.lastEditTime || "暂无本地清单";
+			const devBannerHtml = devRepo
+				? `<div style="position:static;margin-bottom:10px;padding:8px 10px;border-radius:6px;background:rgba(156,101,20,0.12);border:1px solid rgba(156,101,20,0.38);color:${THEME.amber};font-size:12px;">⚠ 当前为本地 Git 开发目录，执行更新会覆盖本地未提交/未推送的修改。</div>`
+				: "";
 
-			if (plan.mode === "same" || !plan.needDownload.length) {
+			if (plan.mode === "same" || (!plan.needDownload.length && !plan.deleteList.length)) {
 				modal.setStep(1, "done");
+				const statusTitle = plan.isLocalNewer ? "✓ 本地版本新于远端" : "✓ 当前已是最新版本";
+				const timeDetail = plan.isLocalNewer
+					? `本地时间：${esc(localTime)} · 远端时间：${esc(plan.remoteTime)}`
+					: `版本时间：${esc(plan.remoteTime)}`;
 				modal.body.innerHTML =
+					devBannerHtml +
 					`<div style="position:static;padding:14px;border-radius:8px;background:${THEME.cardBg};border:1px solid ${THEME.cardBorder};text-align:center;">` +
-					`<div style="position:static;font-size:15px;font-weight:bold;color:${THEME.teal};">✓ 当前已是最新版本</div>` +
-					`<div style="position:static;font-size:12px;color:${THEME.muted};margin-top:6px;">版本时间：${esc(plan.remoteTime)}</div>` +
+					`<div style="position:static;font-size:15px;font-weight:bold;color:${THEME.teal};">${statusTitle}</div>` +
+					`<div style="position:static;font-size:12px;color:${THEME.muted};margin-top:6px;">${timeDetail}</div>` +
 					`<div style="position:static;font-size:11px;color:${THEME.muted};margin-top:2px;">下载源：${esc(activeSource.label)}</div>` +
 					`</div>`;
 
@@ -808,6 +841,7 @@ export async function openExtensionUpdater() {
 					: `<span style="position:static;padding:2px 7px;border-radius:3px;background:${THEME.teal};color:#fbf8f1;font-size:11px;font-weight:bold;">增量差异更新</span>`;
 
 			modal.body.innerHTML =
+				devBannerHtml +
 				`<div style="position:static;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:10px 12px;border-radius:7px;background:${THEME.cardBg};border:1px solid ${THEME.cardBorder};">` +
 				`<div style="position:static;"><div style="position:static;font-size:11px;color:${THEME.muted};">本地版本</div><div style="position:static;font-size:12px;font-weight:bold;color:${THEME.ink};margin-top:2px;">${esc(localTime)}</div></div>` +
 				`<span style="position:static;font-size:16px;color:${THEME.teal};font-weight:bold;">→</span>` +
@@ -874,6 +908,8 @@ export async function autoCheckExtensionUpdate() {
 	if (document.getElementById(OVERLAY_ID)) return;
 
 	try {
+		// 本地 Git 开发仓库默认静默跳过进游戏自动弹窗，避免误覆盖未提交修改
+		if (await isLocalGitRepo()) return;
 		const { manifest: localManifest, info: localInfo } = await readLocalBaseline();
 		const localTime = localManifest?.lastEditTime || localInfo?.lastEditTime;
 		if (!localTime) return;
@@ -893,7 +929,7 @@ export async function autoCheckExtensionUpdate() {
 		if (!usedSource || !remoteManifest) return;
 
 		const plan = computeDiffPlan(localManifest, remoteManifest, false);
-		if (plan.remoteTime === localTime || !plan.needDownload.length) return;
+		if (plan.mode === "same" || (!plan.needDownload.length && !plan.deleteList.length)) return;
 		if (lib.config?.[IGNORED_KEY] === plan.remoteTime) return;
 		if (document.getElementById(OVERLAY_ID)) return;
 

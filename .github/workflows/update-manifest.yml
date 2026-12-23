@@ -27,10 +27,10 @@ jobs:
         with:
           node-version: 22
 
-      - name: 生成更新清单
-        run: node tools/gen-manifest.mjs
+      - name: 生成更新清单（若本地提交已同步则自动跳过）
+        run: node tools/gen-manifest.mjs --keep-if-same
         env:
-          # 用触发提交的时间作为版本时间，保证同一提交生成的清单内容稳定
+          # 仅在网页端直接修改或未跑本地钩子时才兜底生成，避免重复 bot 提交
           HEAD_COMMIT_TIME: ${{ github.event.head_commit.timestamp }}
 
       - name: Commit 更新清单

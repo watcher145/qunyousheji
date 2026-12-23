@@ -67,11 +67,28 @@ const walkFiles = dir => {
 	return result;
 };
 
+const keepIfSame = process.argv.includes('--keep-if-same');
 const files = walkFiles(rootDir).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-fs.writeFileSync(path.join(rootDir, 'file.json'), JSON.stringify({ lastEditTime, files }, null, '\t') + '\n', 'utf8');
-
+const fileJsonPath = path.join(rootDir, 'file.json');
 const infoPath = path.join(rootDir, 'info.json');
 const info = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+
+if (keepIfSame && fs.existsSync(fileJsonPath)) {
+	try {
+		const prev = JSON.parse(fs.readFileSync(fileJsonPath, 'utf8'));
+		if (
+			prev &&
+			typeof prev.lastEditTime === 'string' &&
+			prev.lastEditTime === info.lastEditTime &&
+			JSON.stringify(prev.files) === JSON.stringify(files)
+		) {
+			console.log(`更新清单已是最新，跳过重写：${files.length} 个文件，版本时间 ${prev.lastEditTime}`);
+			process.exit(0);
+		}
+	} catch {}
+}
+
+fs.writeFileSync(fileJsonPath, JSON.stringify({ lastEditTime, files }, null, '\t') + '\n', 'utf8');
 info.lastEditTime = lastEditTime;
 fs.writeFileSync(infoPath, JSON.stringify(info, null, '\t') + '\n', 'utf8');
 
